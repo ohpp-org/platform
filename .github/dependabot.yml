@@ -1,0 +1,56 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /portal
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+  - package-ecosystem: nuget
+    directories:
+      - /lab/OHPP.Lab.PostgreSql
+      - /lab/OHPP.Lab.Tests.Unit
+      - /resolver/src/OHPP.Infrastructure.DotNet
+      - /resolver/src/OHPP.Infrastructure.Firebase
+      - /resolver/src/OHPP.Infrastructure.Keycloak
+      - /resolver/src/OHPP.Infrastructure.OpenTelemetry
+      - /resolver/src/OHPP.Infrastructure.PostgreSQL
+      - /resolver/src/OHPP.Infrastructure.Protocol.Local
+      - /resolver/src/OHPP.Infrastructure.Serilog
+      - /resolver/src/OHPP.Presentation.Api
+      - /resolver/src/OHPP.Services.Attestation
+      - /resolver/src/OHPP.Services.Auth
+      - /resolver/src/OHPP.Services.Participation
+      - /resolver/src/OHPP.Services.Registration
+      - /resolver/tests/OHPP.Tests.Integration.Api
+      - /resolver/tests/OHPP.Tests.Integration.Participation
+      - /resolver/tests/OHPP.Tests.Integration.Registration
+      - /resolver/tests/OHPP.Tests.LabComposition
+      - /resolver/tests/OHPP.Tests.Unit.Attestation
+      - /resolver/tests/OHPP.Tests.Unit.Auth
+      - /resolver/tests/OHPP.Tests.Unit.Observability
+      - /resolver/tests/OHPP.Tests.Unit.Participation
+      - /resolver/tests/OHPP.Tests.Unit.PostgreSQL
+      - /resolver/tests/OHPP.Tests.Unit.Registration
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+  - package-ecosystem: pub
+    directory: /client-app
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
