@@ -45,6 +45,23 @@ start_host() {
 }
 stop_host() { [ -n "$pid" ] && kill "$pid" 2>/dev/null || true; [ -n "$pid" ] && wait "$pid" 2>/dev/null || true; pid=""; }
 strict_curl() { curl --noproxy '*' --max-time 4 --http1.1 --tlsv1.3 --tls-max 1.3 --connect-to "$origin:443:127.0.0.1:$strict_port" --cacert "$cert" -sS "$@"; }
+# The strict child starts after base health. Retry only connection failures.
+probe_strict() {
+  app_log=$1
+  shift
+  attempts=0
+  until strict_code=$(strict_curl -o "$work/body" -w '%{http_code}' "$@" 2>"$work/strict.err"); do
+    curl_status=$?
+    attempts=$((attempts+1))
+    if [ "$curl_status" -ne 7 ] || [ "$attempts" -ge 60 ] || ! kill -0 "$pid" 2>/dev/null; then
+      echo "FAIL strict readiness on port $strict_port after $attempts attempts (curl $curl_status)" >&2
+      cat "$work/strict.err" >&2
+      tail -n 30 "$app_log" >&2
+      exit 1
+    fi
+    sleep .25
+  done
+}
 check_empty() { [ ! -s "$work/body" ] || { echo "FAIL nonempty body: $work/body" >&2; exit 1; }; }
 expect() { got=$1; want=$2; what=$3; [ "$got" = "$want" ] || { echo "FAIL $what: got $got want $want" >&2; exit 1; }; }
 route=/ohpp/strict/1/offer
@@ -54,7 +71,8 @@ start_host "$strict_port"
 expect "$(curl --noproxy '*' -sS -o "$work/body" -w '%{http_code}' "$base/health")" 200 "base health"
 expect "$(curl --noproxy '*' -sS -X POST -o "$work/body" -w '%{http_code}' "$base$route")" 404 "strict-on-base POST"; check_empty
 expect "$(curl --noproxy '*' -sS -X POST -H 'Authorization: Bearer spy-token' -o "$work/body" -w '%{http_code}' "$base$route")" 404 "strict-on-base bearer POST"; check_empty
-expect "$(strict_curl -o "$work/body" -w '%{http_code}' "https://$origin/health")" 404 "base-on-strict"; check_empty
+probe_strict "$work/app.log" "https://$origin/health"
+expect "$strict_code" 404 "base-on-strict"; check_empty
 expect "$(strict_curl -X POST -o "$work/body" -w '%{http_code}' "https://$origin$route")" 503 "strict POST"; check_empty
 expect "$(strict_curl -D "$work/headers" -o "$work/body" -w '%{http_code}' "https://$origin$route")" 405 "strict GET"; check_empty
 tr -d '\r' <"$work/headers" | grep -ix 'Allow: POST' >/dev/null || { echo "FAIL Allow header" >&2; exit 1; }
@@ -122,7 +140,7 @@ start_host_ambient() {
 }
 start_host_ambient
 expect "$(curl --noproxy '*' -sS -o "$work/body" -w '%{http_code}' "$base/health")" 200 "ambient-endpoint base health"
-strict_code="$(strict_curl -X POST -o "$work/body" -w '%{http_code}' "https://$origin$route" 2>/dev/null || echo 000)"
+probe_strict "$work/app3.log" -X POST "https://$origin$route"
 if [ "$strict_code" != 503 ]; then echo "FAIL ambient strict POST got $strict_code"; tail -n 40 "$work/app3.log"; exit 1; fi
 check_empty
 echo "PASS declarative ambient endpoint: base-only bind, child strict TLS still works"
