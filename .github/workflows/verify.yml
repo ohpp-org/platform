@@ -1,0 +1,116 @@
+name: Platform
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    outputs:
+      lanes: ${{ steps.plan.outputs.lanes }}
+      native: ${{ steps.plan.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          make config >&2
+          python3 tools/check.py "$BASE" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.plan.outputs.portal == 'true'
+        with:
+          node-version: 22
+      - if: steps.plan.outputs.portal == 'true'
+        run: make portal
+      - uses: actions/setup-dotnet@v4
+        if: steps.plan.outputs.resolver == 'true' || steps.plan.outputs.production == 'true'
+        with:
+          dotnet-version: '8.0.x'
+      - if: steps.plan.outputs.production == 'true'
+        run: make production
+      - if: steps.plan.outputs.resolver == 'true'
+        run: make resolver
+      - name: Compare Flutter goldens in the original Linux toolchain
+        if: steps.plan.outputs.mobile == 'true'
+        run: |
+          docker build -t ohpp-flutter - < .devcontainer/Dockerfile
+          docker run --rm -v "$GITHUB_WORKSPACE/client-app:/app" -w /app ohpp-flutter \
+            bash -c 'flutter pub get && flutter analyze --no-pub --no-fatal-infos && flutter test --no-pub'
+  integration:
+    needs: host
+    if: needs.host.outputs.lanes != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.host.outputs.lanes) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: python3 tools/workspace.py --integration "$RUNNER_TEMP/source"
+      - if: matrix.lane == 'offline'
+        run: make -C "$RUNNER_TEMP/source" _BANK_OFFLINE_ONLY=1 test-unit-bank-offline
+      - if: matrix.lane == 'storage'
+        run: make -C "$RUNNER_TEMP/source" _BANK_OFFLINE_ONLY=1 test-integration-bank test-integration-bank-lab-fence test-lab-composition
+      - if: matrix.lane == 'transport'
+        run: |
+          docker pull mcr.microsoft.com/dotnet/sdk@sha256:1b955f179b02df4f0eb5fadedaa898cbe44d620a64aab52eec72c8e91d1355b5
+          docker pull postgres@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+          make -C "$RUNNER_TEMP/source" _BANK_OFFLINE_ONLY=1 test-lab-strict-tls test-bank-phone-tls test-lab-journey
+  native:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    needs: host
+    if: needs.host.outputs.native == 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: make native
+  required:
+    name: Platform verification
+    runs-on: ubuntu-latest
+    needs: [host, native, integration]
+    if: always()
+    steps:
+      - env:
+          LANES: ${{ needs.host.outputs.lanes }}
+          INTEGRATION: ${{ needs.integration.result }}
+          HOST: ${{ needs.host.result }}
+          NATIVE: ${{ needs.native.result }}
+          REQUESTED: ${{ needs.host.outputs.native }}
+        run: |
+          test "$HOST" = success
+          test -n "$LANES"
+          if [ "$LANES" = '[]' ]; then
+            test "$INTEGRATION" = skipped
+          else
+            test "$INTEGRATION" = success
+          fi
+          case "$REQUESTED:$NATIVE" in
+            true:success|false:skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac

@@ -10,7 +10,7 @@ import { ensureFreshToken, getAccessToken, refreshOrSignIn, sessionId } from '..
  * added to all controller actions. Until then, response shapes are asserted
  * from the known API contract.
  *
- * To regenerate: npx openapi-typescript ../../platform/resolver/swagger.json -o src/api/schema.d.ts
+ * To regenerate: npm run generate-api from portal/
  */
 export const client = createClient<paths>({
   baseUrl: window.location.origin,

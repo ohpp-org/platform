@@ -1,5 +1,7 @@
 # OHPP Resolver
 
+See [Contributing](../CONTRIBUTING.md) for local checks and [World](https://github.com/ohpp-org/world) for integration.
+
 The reference implementation of an OHPP Participation Service (Resolver). Routes participation requests from Requester apps to users' devices, manages attestation signing, and serves the protocol endpoints.
 
 ## Architecture
@@ -15,17 +17,9 @@ Presentation.Api → Services → Domain ← Infrastructure
 
 Uses the **OHPP.Sdk.Server** for protocol endpoints (metadata, JWKS, participate, status, cancel).
 
-## Running locally
+## Building locally
 
-From the repository root, follow the [quick start](../../docs/06-getting-started/01-quick-start.md). For a smaller application stack with the development backing services, run:
-
-```sh
-make check
-make dev-apps-up APP_SERVICES="resolver portal"
-make urls
-```
-
-Open the printed Resolver API address for Swagger. On stack 0 this is `http://localhost:5050/swagger`. Use the [Resolver guide](../../docs/06-getting-started/03-run-resolver.md) when implementing a provider.
+Follow the [API build instructions](../README.md#build-locally). Running the service also needs provider configuration and a database.
 
 ### Configuration
 
@@ -38,7 +32,7 @@ Open the printed Resolver API address for Swagger. On stack 0 this is `http://lo
 
 ## Tests
 
-From the root run `make test-unit-resolver` for service logic and `make test-integration` for the PostgreSQL boundary. The latter requires Docker.
+Run `make resolver` from the Platform root for host tests and lab unit tests. Database integration runs separately in World.
 
 ## API endpoints
 

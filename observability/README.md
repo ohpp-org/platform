@@ -1,10 +1,12 @@
 # OHPP observability stack (dev)
 
+See [Contributing](../CONTRIBUTING.md) for local checks and [World](https://github.com/ohpp-org/world) for integration.
+
 This directory holds the local, fully open-source observability stack for the OHPP dev
 environment. Every service emits OpenTelemetry signals to a single collector, which
 fans them out to purpose-built backends, all viewable through one Grafana instance.
 
-Start the default stack with `make dev`. Umami requires `make dev-analytics`. Nothing needs a vendor account or a proprietary key.
+Run `make config` here to validate configuration syntax. World owns the development stack and optional analytics.
 
 ## The single pane
 
@@ -58,13 +60,13 @@ These are separate products with their own UIs (they are not part of the Grafana
 - **GlitchTip** (crash/error reporting, Sentry-compatible) - http://localhost:8000. Seeded on
   first run with a fixed dev org/project/DSN (`glitchtip/seed.py`). Part of the default stack.
 - **Umami** (product analytics: events, funnels, retention, journeys) - http://localhost:8001
-  (login `admin`/`umami`). Opt-in via `make dev-analytics`. Seeded with a fixed website UUID
+  (login `admin`/`umami`). Optional in World. Seeded with a fixed website UUID
   (`umami/seed-umami.sh`) so the analytics key is deterministic. Umami replaced PostHog - see
-  [the Compose configuration](../../docker-compose.backing.yml).
+  [the Compose configuration](https://github.com/ohpp-org/world/blob/main/docker-compose.backing.yml).
 
 ## Development transport
 
-The local stack mixes TLS and HTTP. For example, the browser uses local HTTP for Keycloak and the telemetry collector. Use synthetic data. Inspect the [backing configuration](../../docker-compose.backing.yml) and [application configuration](../../docker-compose.apps.yml) for each service.
+The local stack mixes TLS and HTTP. For example, the browser uses local HTTP for Keycloak and the telemetry collector. Use synthetic data. Inspect the [backing configuration](https://github.com/ohpp-org/world/blob/main/docker-compose.backing.yml) and [application configuration](https://github.com/ohpp-org/world/blob/main/docker-compose.apps.yml) for each service.
 
 ## Ports
 

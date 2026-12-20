@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "generate-api": "openapi-typescript ../../platform/resolver/swagger.json -o src/api/schema.d.ts",
+    "generate-api": "openapi-typescript ../resolver/swagger.json -o src/api/schema.d.ts",
     "dev": "npm run generate-api && vite",
     "build": "npm run generate-api && tsc && vite build",
     "test:unit": "vitest run",
