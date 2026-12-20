@@ -10,10 +10,9 @@ updates:
     allow:
       - dependency-name: "*"
         update-types: ["version-update:semver-patch"]
+  # Limit cross-project evaluation to reduce NuGet scan timeouts.
   - package-ecosystem: nuget
     directories:
-      - /lab/OHPP.Lab.PostgreSql
-      - /lab/OHPP.Lab.Tests.Unit
       - /resolver/src/OHPP.Infrastructure.DotNet
       - /resolver/src/OHPP.Infrastructure.Firebase
       - /resolver/src/OHPP.Infrastructure.Keycloak
@@ -21,15 +20,47 @@ updates:
       - /resolver/src/OHPP.Infrastructure.PostgreSQL
       - /resolver/src/OHPP.Infrastructure.Protocol.Local
       - /resolver/src/OHPP.Infrastructure.Serilog
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+  - package-ecosystem: nuget
+    directories:
       - /resolver/src/OHPP.Presentation.Api
       - /resolver/src/OHPP.Services.Attestation
       - /resolver/src/OHPP.Services.Auth
       - /resolver/src/OHPP.Services.Participation
       - /resolver/src/OHPP.Services.Registration
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+  - package-ecosystem: nuget
+    directories:
+      - /lab/OHPP.Lab.PostgreSql
+      - /lab/OHPP.Lab.Tests.Unit
       - /resolver/tests/OHPP.Tests.Integration.Api
       - /resolver/tests/OHPP.Tests.Integration.Participation
       - /resolver/tests/OHPP.Tests.Integration.Registration
       - /resolver/tests/OHPP.Tests.LabComposition
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 1
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-patch"]
+  - package-ecosystem: nuget
+    directories:
       - /resolver/tests/OHPP.Tests.Unit.Attestation
       - /resolver/tests/OHPP.Tests.Unit.Auth
       - /resolver/tests/OHPP.Tests.Unit.Observability
