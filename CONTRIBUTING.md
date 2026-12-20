@@ -15,13 +15,19 @@ Run the matching command from this checkout. Use Python 3.12+, Git, GNU Make and
 | Phone host rehearsal | `make test-phone-host` | macOS, Swift, Flutter 3.47.0 and .NET 8 SDK |
 | Documentation and configuration | `make config` | Python, Ruby with YAML, sh and Bash |
 
-`make verify` runs the portable checks. Native review tests run separately on macOS. See [workspace prerequisites](README.md#what-gets-built) for the Resolver checks. Swift uses a temporary build directory. CI compares Flutter screenshots using the pinned Linux image. No personal device, live account or signing profile is required for these checks.
+`make verify` runs config, portal, resolver and mobile. The production build and macOS checks run separately. See [workspace prerequisites](README.md#what-gets-built) for the Resolver checks. Portal checks regenerate API types and reject schema drift. Resolver tests exclude cases marked `RequiresDocker`.
 
 For a bug, add a failing test near the behaviour first. Use a database or end-to-end check only for wiring the smaller test cannot exercise. Explain what a user should see, the affected component and any unverified behaviour. For a protocol change, discuss interoperability and compatibility in [OHPP Discussions](https://github.com/orgs/ohpp-org/discussions) before depending on it here.
 
 If you update either source pin in `tools/workspace.py`, check the SDK and fixture changes together, including their provenance. Never include deployment credentials or private certificate material.
 
+## What verification covers
 
-Use the World mirror for native checks and both mirrors for Resolver tests and phone rehearsal. The rehearsal installs Flutter dependencies in a temporary workspace and checks Swift exports through Resolver HTTP. Run it explicitly on a provisioned Mac.
+The [Platform workflow](.github/workflows/verify.yml) runs configuration checks and selects additional checks by change. A passing **Platform verification** covers only the selected checks.
 
-Linux CI assembles the same candidate with `python3 tools/workspace.py --integration DEST` for relevant offline, storage and transport checks. Storage and transport require Docker. The production build uses only the SDK mirror. Portal checks regenerate types and reject drift from the committed schema.
+- Linux runs the portal checks, production build and Resolver tests as selected. Flutter analysis, widget tests and screenshot comparisons use the pinned Linux image. Offline, storage and transport checks use a workspace assembled with `tools/workspace.py --integration`. Storage and transport require Docker.
+- macOS runs Swift tests for StrictNativeCore. Run `make test-phone-host` separately on a provisioned Mac to check Swift exports through Resolver HTTP.
+
+These host checks do not exercise Android or iOS journeys on a simulator or phone, establish human presence or verify hardware-backed signing. See the [client guide](client-app/README.md#host-checks).
+
+GitHub code scanning runs separately. For native changes, check the repository’s [Security view](https://github.com/ohpp-org/platform/security) or ask a maintainer to confirm which languages were analysed. Flutter checks alone do not establish CodeQL coverage of Android’s Kotlin sources.

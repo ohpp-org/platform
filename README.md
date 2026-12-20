@@ -27,6 +27,6 @@ dotnet build ../ohpp-build/platform/resolver/src/OHPP.Presentation.Api/OHPP.Pres
 
 `make resolver` creates its own temporary test tree with the additional CLI sources and frozen appendix from World. Full stack and database exercises belong in [World](https://github.com/ohpp-org/world). Portal and Flutter checks run directly here. `make native` tests StrictNativeCore in a temporary tree with only the frozen appendix from pinned World. It skips the .NET SDK checkout.
 
-The tool fetches exact commits from the OHPP GitHub organisation. Until both commits are public, set `OHPP_REPOS` to an absolute directory containing Git mirrors named `sdk-dotnet` and `world`. Only the SDK mirror is needed for the API build. A missing pin fails the command.
+Leave `OHPP_REPOS` unset to fetch the commits pinned in [tools/workspace.py](tools/workspace.py) directly from [ohpp-org/sdk-dotnet](https://github.com/ohpp-org/sdk-dotnet) and [ohpp-org/world](https://github.com/ohpp-org/world) as needed. The API build uses only the SDK. To use local mirrors instead, set `OHPP_REPOS` to an absolute directory containing the required Git repositories named `sdk-dotnet` and `world`. A missing pin fails the command.
 
 Start with [contribution and test guidance](CONTRIBUTING.md). Ask questions in [OHPP Discussions](https://github.com/orgs/ohpp-org/discussions).
