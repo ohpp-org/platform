@@ -10,7 +10,7 @@ Run a participation service, manage your account in the browser and answer quest
 | Local development | [Observability](observability/README.md) · [Local certificates](ca/) |
 | Experimental checks | [Isolated lab](lab/) |
 
-The [OHPP specification](https://github.com/itsrobbie/open-human-participation-protocol/tree/main/docs/04-specification) defines the Requester–Resolver exchange. Account access, device enrolment and delivery to this client belong to the reference provider. You can implement a different provider or client.
+The [OHPP specification](https://github.com/ohpp-org/protocol/tree/main/docs/04-specification) defines the Requester–Resolver exchange. Account access, device enrolment and delivery to this client belong to the reference provider. You can implement a different provider or client.
 
 ## Build locally
 
