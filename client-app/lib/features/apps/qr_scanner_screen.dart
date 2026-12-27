@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 
 import 'challenge_parser.dart';
 
@@ -146,7 +147,7 @@ class _QrScannerScreenState extends State<QrScannerScreen>
                           child: Text(
                             error.errorCode ==
                                     MobileScannerErrorCode.permissionDenied
-                                ? 'Camera access is off. Allow access for OHPP in Settings or paste the link instead.'
+                                ? 'Camera access is off. Allow access for $productName in Settings or paste the link instead.'
                                 : 'Camera unavailable. Paste the link instead.',
                             textAlign: TextAlign.center,
                           ),

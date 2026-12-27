@@ -1,6 +1,13 @@
 package dev.ohpp.ohpp_client
 
+import android.app.Activity
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
+import android.os.CancellationSignal
+import android.security.keystore.KeyInfo
+import java.security.KeyFactory
+import java.security.PrivateKey
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import io.flutter.plugin.common.BinaryMessenger
@@ -14,9 +21,20 @@ import java.util.Base64
 /**
  * Platform channel handler for cryptographic operations using Android Keystore/StrongBox.
  */
-class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
+class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, "dev.ohpp/crypto")
     private val keyAlias = "dev.ohpp.client.signing"
+
+    private var cancelPrompt: (() -> Unit)? = null
+
+    fun cancel() {
+        cancelPrompt?.invoke()
+    }
+
+    fun dispose() {
+        cancel()
+        channel.setMethodCallHandler(null)
+    }
 
     init {
         channel.setMethodCallHandler(this)
@@ -29,7 +47,10 @@ class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandle
                     val store = KeyStore.getInstance("AndroidKeyStore")
                     store.load(null)
                     val cert = store.getCertificate(keyAlias)
-                    result.success(cert?.let { spkiPem(it.publicKey.encoded) })
+                    result.success(cert?.let {
+                        checkedKey(store)
+                        spkiPem(it.publicKey.encoded)
+                    })
                 } catch (_: Exception) {
                     result.error("KEY_UNAVAILABLE", "Cannot read the device key", null)
                 }
@@ -49,19 +70,34 @@ class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandle
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun generateKeyPair(result: MethodChannel.Result) {
         try {
+            val biometrics = checkNotNull(activity.getSystemService(BiometricManager::class.java))
+            val readiness = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                biometrics.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            } else {
+                // Android 10 also requires an enrolled biometric for this
+                // per-operation key when it is generated.
+                biometrics.canAuthenticate()
+            }
+            if (readiness != BiometricManager.BIOMETRIC_SUCCESS) {
+                result.error("KEY_UNAVAILABLE", "A strong biometric is required", null)
+                return
+            }
+
             // Check if key already exists
             val keyStore = KeyStore.getInstance("AndroidKeyStore")
             keyStore.load(null)
             if (keyStore.containsAlias(keyAlias)) {
+                checkedKey(keyStore)
                 val publicKey = keyStore.getCertificate(keyAlias).publicKey
                 // publicKey.encoded is X.509 SubjectPublicKeyInfo DER; the resolver
                 // verifies with .NET ECDsa.ImportFromPem, so PEM-wrap it.
                 result.success(mapOf(
                     "publicKey" to spkiPem(publicKey.encoded),
                     "keyRef" to keyAlias,
-                    "storageLevel" to getKeyStorageLevel()
+                    "storageLevel" to "hardwareKeystore"
                 ))
                 return
             }
@@ -75,10 +111,9 @@ class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandle
                 .setDigests(KeyProperties.DIGEST_SHA256)
                 .setUserAuthenticationRequired(true)
 
-            // Prefer StrongBox if available (API 28+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                builder.setIsStrongBoxBacked(isStrongBoxAvailable())
-            }
+            // Preserve the existing StrongBox requirement. A failed request
+            // must never trigger generation with lower protection.
+            builder.setIsStrongBoxBacked(true)
 
             // Biometric or device credential (API 30+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -90,51 +125,92 @@ class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandle
             )
             keyPairGenerator.initialize(builder.build())
             val keyPair = keyPairGenerator.generateKeyPair()
+            checkedKey(keyStore)
 
             result.success(mapOf(
                 "publicKey" to spkiPem(keyPair.public.encoded),
                 "keyRef" to keyAlias,
-                "storageLevel" to getKeyStorageLevel()
+                "storageLevel" to "hardwareKeystore"
             ))
         } catch (e: Exception) {
             result.error("KEY_GENERATION_FAILED", e.message, null)
         }
     }
 
-    private fun sign(payload: String, result: MethodChannel.Result) {
-        try {
-            val keyStore = KeyStore.getInstance("AndroidKeyStore")
-            keyStore.load(null)
+    @Suppress("DEPRECATION")
+    private fun checkedKey(store: KeyStore): PrivateKey {
+        val key = store.getKey(keyAlias, null) as PrivateKey
+        val factory = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
+        val info = factory.getKeySpec(key, KeyInfo::class.java)
+        check(info.isInsideSecureHardware && info.isUserAuthenticationRequired)
+        return key
+    }
 
-            if (!keyStore.containsAlias(keyAlias)) {
+    private fun sign(payload: String, result: MethodChannel.Result) {
+        if (cancelPrompt != null || activity.isFinishing || activity.isDestroyed) {
+            result.error("SIGNING_FAILED", "Cannot start authentication", null)
+            return
+        }
+        try {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (!store.containsAlias(keyAlias)) {
                 result.error("KEY_NOT_FOUND", "No signing key found", null)
                 return
             }
 
-            val privateKey = keyStore.getKey(keyAlias, null) as java.security.PrivateKey
             val signature = Signature.getInstance("SHA256withECDSA")
-            signature.initSign(privateKey)
-            signature.update(payload.toByteArray(Charsets.UTF_8))
-            // SHA256withECDSA produces a DER-encoded signature; the resolver's
-            // .NET ECDsa.VerifyData expects IEEE-P1363 raw r||s (32 bytes each),
-            // base64url. Convert.
-            val signatureBytes = signature.sign()
-            result.success(mapOf(
-                "signature" to base64Url(derToRawRs(signatureBytes, 32))
-            ))
-        } catch (e: android.security.keystore.UserNotAuthenticatedException) {
-            result.error("USER_CANCELLED", "Biometric authentication required", null)
-        } catch (e: Exception) {
-            if (e.message?.contains("cancel", ignoreCase = true) == true) {
-                result.error("USER_CANCELLED", "Biometric cancelled by user", null)
-            } else {
-                result.error("SIGNING_FAILED", e.message, null)
+            signature.initSign(checkedKey(store))
+            val signal = CancellationSignal()
+            val attempt = SigningAttempt(signature) { accepted ->
+                cancelPrompt = null
+                if (!accepted || activity.isFinishing || activity.isDestroyed) {
+                    result.error("USER_CANCELLED", "Authentication cancelled", null)
+                } else {
+                    try {
+                        signature.update(payload.toByteArray(Charsets.UTF_8))
+                        val raw = derToRawRs(signature.sign(), 32)
+                        result.success(mapOf("signature" to base64Url(raw)))
+                    } catch (_: Exception) {
+                        result.error("SIGNING_FAILED", "Device signing failed", null)
+                    }
+                }
             }
+            val builder = BiometricPrompt.Builder(activity)
+                .setTitle("Confirm your answer")
+                .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> attempt.finish(null) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+            }
+            val prompt = builder.build()
+            cancelPrompt = {
+                attempt.finish(null)
+                signal.cancel()
+            }
+            prompt.authenticate(
+                BiometricPrompt.CryptoObject(signature), signal, activity.mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
+                        attempt.finish(auth.cryptoObject?.signature)
+                    }
+
+                    override fun onAuthenticationError(code: Int, message: CharSequence) {
+                        attempt.finish(null)
+                    }
+                }
+            )
+        } catch (_: Exception) {
+            if (cancelPrompt != null) cancel()
+            else result.error("SIGNING_FAILED", "Device key unavailable", null)
         }
     }
 
     private fun getStorageLevel(result: MethodChannel.Result) {
-        result.success(mapOf("storageLevel" to getKeyStorageLevel()))
+        try {
+            checkedKey(KeyStore.getInstance("AndroidKeyStore").apply { load(null) })
+            result.success(mapOf("storageLevel" to "hardwareKeystore"))
+        } catch (_: Exception) {
+            result.error("KEY_UNAVAILABLE", "Device key unavailable", null)
+        }
     }
 
     private fun deleteKey(result: MethodChannel.Result) {
@@ -149,30 +225,6 @@ class CryptoChannel(messenger: BinaryMessenger) : MethodChannel.MethodCallHandle
             }
         } catch (e: Exception) {
             result.success(mapOf("deleted" to false))
-        }
-    }
-
-    private fun getKeyStorageLevel(): String {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && isStrongBoxAvailable()) {
-            "secureEnclave"
-        } else {
-            "hardwareKeystore"
-        }
-    }
-
-    private fun isStrongBoxAvailable(): Boolean {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                val context = io.flutter.embedding.engine.FlutterEngine::class.java
-                // StrongBox detection: attempt to use PackageManager
-                // In practice, check via context.packageManager.hasSystemFeature
-                // For now, assume hardware keystore is available on API 28+
-                true
-            } else {
-                false
-            }
-        } catch (e: Exception) {
-            false
         }
     }
 

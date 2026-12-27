@@ -1,35 +1,49 @@
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_colors.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 
 void main() {
-  test('OHPP uses the site mark, paper and blue on mobile', () {
-    // SHA-256 of site/assets/mark-light.svg at protocol revision 99c04b9.
-    final mark = File('assets/images/ohpp-favicon.svg').readAsBytesSync();
-    expect(
-      sha256.convert(mark).toString(),
-      '72aff4971e71b3e8f863ebd8f3a72e32cefb2bc1b4cfefe5b94553832c8c77a6',
-    );
+  testWidgets('The hosted edition is opt-in and uses both lockups', (
+    tester,
+  ) async {
+    const hosted = String.fromEnvironment('APP_BRAND') == 'saysoh';
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? AppTheme.dark() : AppTheme.light(),
+          home: const Scaffold(body: Brand()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (hosted) {
+        final image = tester.widget<Image>(find.byType(Image));
+        expect(image.semanticLabel, 'Saysoh');
+        expect(
+          (image.image as AssetImage).assetName,
+          dark ? 'assets/images/saysoh-dark.png' : 'assets/images/saysoh.png',
+        );
+      } else {
+        expect(find.text('Participation'), findsOneWidget);
+        expect(find.byType(Image), findsNothing);
+      }
+      expect(find.text('OHPP'), findsNothing);
+    }
     expect(AppTheme.light().scaffoldBackgroundColor, AppColors.paper);
     expect(AppTheme.light().colorScheme.primary, AppColors.blue);
+  });
+
+  test('Both phone hosts accept invitations', () {
     expect(
       File('ios/Runner/Info.plist').readAsStringSync(),
-      contains('<string>OHPP</string>'),
+      contains('<string>ohpp</string>'),
     );
     expect(
       File('android/app/src/main/AndroidManifest.xml').readAsStringSync(),
-      contains('android:label="OHPP"'),
+      contains('android:host="register"'),
     );
-    for (final variant in ['drawable', 'drawable-v21']) {
-      expect(
-        File(
-          'android/app/src/main/res/$variant/launch_background.xml',
-        ).readAsStringSync(),
-        contains('@mipmap/ic_launcher'),
-      );
-    }
   });
 }

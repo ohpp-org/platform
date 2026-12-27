@@ -27,8 +27,26 @@ class DeepLinkHandler {
       return;
     }
 
+    // Uri lazily decodes percent-encoded UTF-8 on first parameter access.
+    final Map<String, List<String>> parameters;
+    try {
+      parameters = parsed.queryParametersAll;
+    } on FormatException {
+      onError('Invalid invitation');
+      return;
+    }
+
+    if (parsed.authority != 'register' ||
+        parsed.path.isNotEmpty ||
+        parsed.hasFragment ||
+        parameters.length > 1 ||
+        (parameters['challenge']?.length ?? 0) > 1) {
+      onError('Invalid invitation');
+      return;
+    }
+
     // Extract challenge parameter
-    final challenge = parsed.queryParameters['challenge'];
+    final challenge = parameters['challenge']?.singleOrNull;
     if (challenge == null || challenge.isEmpty) {
       onError('Missing challenge parameter');
       return;
@@ -60,12 +78,14 @@ class DeepLinkHandler {
 
   /// Process any queued deep link (called after login completes).
   void processQueuedLink() {
-    if (_pendingDeepLink != null) {
+    if (_pendingDeepLink != null && isAuthenticated()) {
       final challenge = _pendingDeepLink!;
       _pendingDeepLink = null;
       onProcessChallenge(challenge);
     }
   }
+
+  void clear() => _pendingDeepLink = null;
 
   /// Whether there's a pending deep link waiting for auth.
   bool get hasPendingLink => _pendingDeepLink != null;

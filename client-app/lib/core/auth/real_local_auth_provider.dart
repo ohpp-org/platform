@@ -1,5 +1,4 @@
 import 'package:local_auth/local_auth.dart';
-
 import 'package:ohpp_client/core/auth/biometric_service.dart';
 
 /// Real biometric provider backed by the platform's local authentication
@@ -14,7 +13,7 @@ class RealLocalAuthProvider implements BiometricProvider {
   final LocalAuthentication _auth;
 
   RealLocalAuthProvider({LocalAuthentication? auth})
-      : _auth = auth ?? LocalAuthentication();
+    : _auth = auth ?? LocalAuthentication();
 
   @override
   Future<bool> authenticate({
@@ -27,7 +26,7 @@ class RealLocalAuthProvider implements BiometricProvider {
       localizedReason: reason,
       options: AuthenticationOptions(
         biometricOnly: biometricOnly,
-        stickyAuth: true,
+        stickyAuth: false,
       ),
     );
   }

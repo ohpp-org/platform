@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,13 @@ import 'package:ohpp_client/shared/providers/attestation_service_provider.dart';
 import 'package:ohpp_client/shared/providers/pending_provider.dart';
 
 void main() {
+  Future<void> review(WidgetTester tester) async {
+    final button = find.byKey(const Key('detail-review'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+  }
+
   Widget buildPending({
     List<Map<String, dynamic>> requests = const [],
     bool isLoading = false,
@@ -29,6 +37,23 @@ void main() {
   }
 
   group('PendingScreen', () {
+    testWidgets('Outstanding answers replace the empty inbox panel', (
+      tester,
+    ) async {
+      final inbox = _Outstanding();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [pendingProvider.overrideWith((_) => inbox)],
+          child: const MaterialApp(home: PendingScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      inbox.mark();
+      await tester.pumpAndSettle();
+      expect(find.text('Check record'), findsOneWidget);
+      expect(find.byKey(const Key('pending-empty')), findsNothing);
+    });
+
     testWidgets('Retry fetches fresh questions without exposing raw errors', (
       tester,
     ) async {
@@ -76,7 +101,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(sender.answers, isEmpty);
         expect(find.text('Close without answering'), findsOneWidget);
-        expect(find.text('Send “Friday” to repairs.test'), findsOneWidget);
+        await review(tester);
+        expect(find.text('Friday'), findsOneWidget);
         final send = find.byKey(const Key('detail-submit'));
         await tester.ensureVisible(send);
         await tester.tap(send);
@@ -90,6 +116,51 @@ void main() {
         await tester.pumpAndSettle();
         expect(sender.answers, ['fri']);
         expect(find.textContaining('History'), findsWidgets);
+      },
+    );
+
+    testWidgets(
+      'A pause invalidates the pending device check even after return',
+      (tester) async {
+        final sender = _Sender();
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              pendingProvider.overrideWith(
+                (_) => PendingNotifier(dataSource: _StaticSource([_question])),
+              ),
+              attestationServiceProvider.overrideWithValue(sender),
+            ],
+            child: const MaterialApp(home: PendingScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Visit day?'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Friday'));
+        await tester.pumpAndSettle();
+        await review(tester);
+        final send = find.byKey(const Key('detail-submit'));
+        await tester.ensureVisible(send);
+        await tester.tap(send);
+        await tester.pump();
+        expect(sender.current!(), isTrue);
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
+        expect(sender.current!(), isFalse);
+        sender.result.complete(
+          const SubmitResult(success: false, error: 'Review changed'),
+        );
+        await tester.pumpAndSettle();
+        expect(send, findsNothing);
       },
     );
 
@@ -125,6 +196,8 @@ void main() {
       await tester.enterText(field, 'Sensitive');
       await tester.pumpAndSettle();
       expect(find.textContaining('Face ID'), findsWidgets);
+      await review(tester);
+      expect(find.textContaining('Sensitive'), findsNothing);
       final send = find.byKey(const Key('detail-submit'));
       await tester.ensureVisible(send);
       await tester.tap(send);
@@ -161,6 +234,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Friday'));
       await tester.pumpAndSettle();
+      await review(tester);
       final send = find.byKey(const Key('detail-submit'));
       await tester.ensureVisible(send);
       await tester.tap(send);
@@ -175,7 +249,8 @@ void main() {
       await tester.tap(check);
       await tester.pumpAndSettle();
       expect(source.attempts, 3);
-      expect(find.text('Send “Friday” to repairs.test'), findsOneWidget);
+      expect(send, findsNothing);
+      expect(find.byKey(const Key('detail-review')), findsOneWidget);
       expect(sender.answers, ['fri']);
     });
 
@@ -306,6 +381,13 @@ void main() {
   });
 }
 
+class _Outstanding extends PendingNotifier {
+  _Outstanding() : super(dataSource: _StaticSource([]));
+  void mark() {
+    state = state.copyWith(awaiting: {'r1': 'service.test'});
+  }
+}
+
 class _StaticSource implements PendingDataSource {
   final List<Map<String, dynamic>> data;
   _StaticSource(this.data);
@@ -340,11 +422,15 @@ class _RecoveringSource extends _StaticSource {
 class _Sender implements AttestationService {
   final result = Completer<SubmitResult>();
   final answers = <String?>[];
+  bool Function()? current;
   @override
   Future<SubmitResult> submit(
     ParticipationRequest request,
-    AttestationDecision decision,
-  ) {
+    AttestationDecision decision, {
+    bool Function()? isCurrent,
+    Future<void> Function()? beforePost,
+  }) {
+    current = isCurrent;
     answers.add(decision.selectedOption);
     return result.future;
   }

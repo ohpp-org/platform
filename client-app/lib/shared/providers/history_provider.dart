@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ohpp_client/features/history/receipt.dart';
 
 /// State for paginated history.
 class HistoryState {
@@ -37,7 +38,10 @@ class HistoryState {
 
 /// Interface for history data operations.
 abstract class HistoryDataSource {
-  Future<Map<String, dynamic>> fetchHistory({required int page, required int pageSize});
+  Future<Map<String, dynamic>> fetchHistory({
+    required int page,
+    required int pageSize,
+  });
 }
 
 /// Identity-scoped detail may include evidence omitted from list items.
@@ -50,22 +54,38 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
   final HistoryDataSource _dataSource;
 
   HistoryNotifier({required HistoryDataSource dataSource})
-      : _dataSource = dataSource,
-        super(const HistoryState());
+    : _dataSource = dataSource,
+      super(const HistoryState());
 
   Future<Map<String, dynamic>> detail(Map<String, dynamic> item) async {
     final source = _dataSource;
     final id = item['requestId'];
-    if (source is! HistoryDetailDataSource || id is! String || id.isEmpty) {
-      return item;
+    if (source is! HistoryDetailDataSource) return item;
+    if (id is! String || item['appId'] is! String) {
+      throw StateError('No request reference');
     }
-    final record = await source.fetchDetail(id);
-    if (record['requestId'] != id || record['appId'] != item['appId'] ||
-        record['id'] != item['id'] || record['userId'] != item['userId']) {
+    final detail = await record(id, item['appId']);
+    for (final key in ['id', 'userId', 'appRegistrationId']) {
+      if (detail[key] != item[key]) throw StateError('History record mismatch');
+    }
+    return detail;
+  }
+
+  Future<Map<String, dynamic>> record(String id, String service) async {
+    final source = _dataSource;
+    if (!mounted ||
+        source is! HistoryDetailDataSource ||
+        id.isEmpty ||
+        id == '.' ||
+        id == '..' ||
+        service.isEmpty) {
+      throw StateError('No request reference');
+    }
+    final detail = await source.fetchDetail(id);
+    if (!mounted || detail['requestId'] != id || detail['appId'] != service) {
       throw StateError('History record mismatch');
     }
-    // Do not carry over fields the provider withheld from this detail.
-    return record;
+    return Receipt(detail).safeFields(includeEvidence: true);
   }
 
   Future<void> fetchFirstPage() async {
@@ -74,7 +94,12 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
     try {
       final result = await _dataSource.fetchHistory(page: 1, pageSize: 20);
       if (!mounted) return;
-      final items = (result['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final items =
+          (result['items'] as List?)
+              ?.cast<Map<String, dynamic>>()
+              .map((item) => Receipt(item).safeFields())
+              .toList() ??
+          [];
       state = state.copyWith(
         entries: items,
         page: 1,
@@ -92,9 +117,17 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
     final nextPage = state.page + 1;
     state = state.copyWith(isLoading: true);
     try {
-      final result = await _dataSource.fetchHistory(page: nextPage, pageSize: 20);
+      final result = await _dataSource.fetchHistory(
+        page: nextPage,
+        pageSize: 20,
+      );
       if (!mounted) return;
-      final items = (result['items'] as List?)?.cast<Map<String, dynamic>>() ?? [];
+      final items =
+          (result['items'] as List?)
+              ?.cast<Map<String, dynamic>>()
+              .map((item) => Receipt(item).safeFields())
+              .toList() ??
+          [];
       state = state.copyWith(
         entries: [...state.entries, ...items],
         page: nextPage,
@@ -108,7 +141,8 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
   }
 }
 
-final historyProvider =
-    StateNotifierProvider<HistoryNotifier, HistoryState>((ref) {
+final historyProvider = StateNotifierProvider<HistoryNotifier, HistoryState>((
+  ref,
+) {
   throw UnimplementedError('Must be overridden with data source');
 });

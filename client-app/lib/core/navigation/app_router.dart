@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ohpp_client/core/auth/test_mode.dart';
 import 'package:ohpp_client/features/apps/apps_screen.dart';
 import 'package:ohpp_client/features/history/history_detail_screen.dart';
 import 'package:ohpp_client/features/history/history_screen.dart';
@@ -18,12 +19,6 @@ import 'package:ohpp_client/features/shell/main_shell.dart';
 import 'package:ohpp_client/shared/providers/auth_provider.dart';
 import 'package:ohpp_client/shared/providers/rules_provider.dart';
 import 'package:ohpp_client/shared/providers/user_profile_provider.dart';
-
-/// Anti-agent test mode flag (software signer + keyed test seams), set by
-/// --dart-define=OHPP_ANTI_AGENT_MODE=test on the e2e-device runs.
-const bool _kAntiAgentTestMode =
-    String.fromEnvironment('OHPP_ANTI_AGENT_MODE', defaultValue: 'real') ==
-    'test';
 
 /// The scan value the QR scanner's P7 test seam emits when
 /// 'scanner-simulate-detect' is tapped. The e2e QR connect whole-case sets this
@@ -67,6 +62,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     navigatorKey: _rootNavigatorKey,
     initialLocation: AppRoutes.onboarding,
+    overridePlatformDefaultLocation: true,
     debugLogDiagnostics: false,
     refreshListenable: authChangeNotifier,
     redirect: (context, state) {
@@ -146,7 +142,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 (context, state) => NoTransitionPage(
                   child: AppsScreen(
                     testScanValue:
-                        _kAntiAgentTestMode
+                        simulationEnabled
                             ? () => ref.read(qrTestScanValueProvider)
                             : null,
                   ),

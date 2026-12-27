@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ohpp_client/core/auth/test_mode.dart';
 import 'package:ohpp_client/core/crypto/crypto_service.dart';
+import 'package:ohpp_client/core/crypto/real_crypto_service.dart';
+import 'package:ohpp_client/features/pending/attestation_builder.dart';
 import 'package:ohpp_client/shared/models/enums.dart';
 
 void main() {
@@ -24,6 +27,10 @@ void main() {
         .setMockMethodCallHandler(const MethodChannel('dev.ohpp/crypto'), null);
   });
 
+  test('Simulation requires an explicit test build', () {
+    expect(simulationEnabled, const bool.fromEnvironment('EXPECT_SIMULATION'));
+  });
+
   test('Resume reads the existing key without requesting generation', () async {
     final calls = <String>[];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -42,7 +49,25 @@ void main() {
     expect(calls, List.filled(3, 'existingPublicKey'));
   });
 
-  // --- Happy path ---
+  test('Hardware enrolment rejects a software fallback', () async {
+    mockMethodChannel((call) => {
+      'publicKey': 'pem', 'keyRef': 'test', 'storageLevel': 'software',
+    });
+    await expectLater(RealCryptoService().ensurePublicKey(),
+      throwsA(isA<CryptoException>()));
+  });
+
+  test('A missing signing key never triggers implicit generation', () async {
+    final calls = <String>[];
+    mockMethodChannel((call) {
+      calls.add(call.method);
+      throw PlatformException(code:'KEY_NOT_FOUND');
+    });
+    await expectLater(RealCryptoService().sign('payload'),
+      throwsA(isA<CryptoSigningError>()));
+    expect(calls, ['sign']);
+  });
+
 
   group('generateKeyPair', () {
     test('generateKeyPair_ReturnsPublicKeyAndRef', () async {

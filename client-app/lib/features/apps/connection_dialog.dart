@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/shared/providers/apps_provider.dart';
 import 'package:ohpp_client/shared/providers/auth_provider.dart';
 
@@ -20,6 +21,7 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
   String? _error;
   AuthData? _reviewedSession;
   bool _sending = false;
+  String? _uncertain;
 
   @override
   void initState() {
@@ -68,7 +70,7 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
     setState(() => _sending = true);
     final ok = await ref
         .read(appsProvider.notifier)
-        .connectViaChallenge(invitation.base64Payload);
+        .connectViaChallenge(invitation.base64Payload, invitation.appId);
     if (!mounted) return;
     if (!identical(auth, ref.read(authProvider))) {
       Navigator.pop(context);
@@ -81,8 +83,8 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
     setState(() {
       _sending = false;
       _invitation = null;
-      _error =
-          'Couldn’t confirm the connection. Check Connected services first. If the link was used or expired, request a new one.';
+      _input.clear();
+      _uncertain = invitation.appId;
     });
   }
 
@@ -90,12 +92,22 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
   Widget build(BuildContext context) {
     final invitation = _invitation;
     final theme = Theme.of(context);
-    // Match the endpoint used by the client at the composition root.
-    const endpoint = String.fromEnvironment(
-      'RESOLVER_URL',
-      defaultValue: 'http://localhost:5050',
-    );
-    final provider = Uri.parse(endpoint).origin;
+    if (_uncertain case final domain?) {
+      return AlertDialog(
+        scrollable: true,
+        title: const Text('Did it connect?'),
+        content: Text(
+          'We couldn’t confirm the connection to $domain. Check Connected services. An earlier connection may still appear even if this attempt failed. Check with the service and ask for a fresh link if needed.',
+        ),
+        actions: [
+          FilledButton(
+            key: const Key('connection-decline'),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Check services'),
+          ),
+        ],
+      );
+    }
     return PopScope(
       canPop: !_sending,
       child: AlertDialog(
@@ -135,6 +147,9 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
                   ),
                 ),
             ] else ...[
+              const Brand(),
+              const SizedBox(height: 16),
+              const Text('Claimed domain · not verified'),
               Text(
                 invitation.appId,
                 style: theme.textTheme.titleLarge?.copyWith(
@@ -148,13 +163,18 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
               ),
               const Divider(height: 28),
               Text('Account · ${_reviewedSession?.email ?? 'Unavailable'}'),
-              Text('Provider · $provider'),
-              const SizedBox(height: 12),
-              const Text(
-                'Your provider shares your account ID, a registration ID and an access token with this service. It can ask questions and receive your answers and how they were made.',
+              Text('Provider · $providerLabel'),
+              Text(
+                'Expires · ${MaterialLocalizations.of(context).formatMediumDate(invitation.expiry.toLocal())} · ${TimeOfDay.fromDateTime(invitation.expiry.toLocal()).format(context)}',
               ),
               const SizedBox(height: 12),
-              const Text('You can disconnect later in Connected services.'),
+              const Text(
+                'Your provider checks the service, then shares your account ID, its service address, a registration ID and an access token. It can ask questions and receive your answers and how they were made.',
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Your sign-in email stays private. Connecting sends no answer. Disconnect later in Connected services.',
+              ),
             ],
           ],
         ),

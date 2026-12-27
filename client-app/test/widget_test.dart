@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/app.dart';
 import 'package:ohpp_client/core/api/sse_client.dart';
 import 'package:ohpp_client/core/lifecycle/app_lifecycle_manager.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/login/login_screen.dart';
+import 'package:ohpp_client/shared/providers/apps_provider.dart';
 import 'package:ohpp_client/shared/providers/auth_provider.dart';
 import 'package:ohpp_client/shared/providers/pending_provider.dart';
 
@@ -32,7 +35,84 @@ class _Events implements SseConnectionProvider {
   void disconnect() => events.close();
 }
 
+class _Registration extends Fake implements AppsDataSource {
+  int calls = 0;
+  final response = Completer<Map<String, dynamic>>();
+  @override
+  Future<List<Map<String, dynamic>>> fetchApps() async => [];
+  @override
+  Future<Map<String, dynamic>> processChallenge(String payload) {
+    calls++;
+    return response.future;
+  }
+}
+
 void main() {
+  testWidgets('Links cannot replace a paste review while Connect is in flight', (
+    tester,
+  ) async {
+    final session = AuthNotifier(activate: (_) async => true)
+      ..login(userId: 'sam', email: 'sam@example.test', accessToken: 't');
+    await session.activate();
+    final source = _Registration();
+    // Simulate startup, before Flutter mounts its default View observer.
+    await tester.pumpWidget(
+      const ViewCollection(views: []),
+      wrapWithView: false,
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authProvider.overrideWith((_) => session),
+          pendingProvider.overrideWith(
+            (_) => PendingNotifier(dataSource: _Questions()),
+          ),
+          appsProvider.overrideWith((_) => AppsNotifier(dataSource: source)),
+        ],
+        child: OhppApp(routes: InvitationRoutes()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String key) async {
+      final finder = find.byKey(Key(key));
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    String link(String app) =>
+        'ohpp://register?challenge=${base64Url.encode(utf8.encode(jsonEncode({'appId': app, 'id': 'invite', 'expiry': '2099-01-01T00:00:00Z'})))}';
+    await tester.binding.handlePushRoute('ohpp://register?challenge=%E0%A4');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Invalid invitation'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+    await tap('tab-apps');
+    await tap('apps-fab');
+    await tap('connect-option-paste');
+    await tester.enterText(
+      find.byKey(const Key('paste-challenge-field')),
+      link('first.test'),
+    );
+    await tap('paste-challenge-submit');
+    await tester.tap(find.byKey(const Key('connection-confirm')));
+    await tester.pump();
+    await tester.binding.handlePushRoute(link('second.test'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('second.test'), findsNothing);
+    source.response.complete({'appId': 'first.test'});
+    await tester.pumpAndSettle();
+    expect(find.text('Connected to first.test'), findsOneWidget);
+    expect(source.calls, 1);
+    await tester.binding.handlePushRoute(link('second.test'));
+    await tester.pumpAndSettle();
+    expect(find.text('second.test'), findsOneWidget);
+    await tap('connection-decline');
+    expect(source.calls, 1);
+  });
+
   testWidgets('can unmount while the question stream is live', (tester) async {
     final events = _Events();
     final auth = AuthNotifier(activate: (_) async => true);
@@ -148,7 +228,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('OHPP'), findsOneWidget);
+      expect(find.byType(Brand), findsOneWidget);
       await tester.tap(find.byKey(const Key('onboarding-create')));
       await tester.pumpAndSettle();
       for (final field in ['email', 'password']) {

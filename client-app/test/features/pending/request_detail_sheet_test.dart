@@ -91,13 +91,37 @@ void main() {
         await openSheet(tester);
         expect(
           tester
-              .widget<ChoiceChip>(find.byKey(const Key('select-chip-other')))
-              .onSelected,
+              .widget<OutlinedButton>(
+                find.byKey(const Key('select-chip-other')),
+              )
+              .onPressed,
           isNull,
         );
         expect(find.textContaining('extra text'), findsOneWidget);
       },
     );
+
+    testWidgets('Requester content cannot load external images', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildSheet(
+          request: makeRequest(
+            description:
+                'Check delivery ![tracker](https://tracker.example/pixel)',
+          ),
+        ),
+      );
+      await openSheet(tester);
+      for (final image in tester.widgetList<Image>(find.byType(Image))) {
+        expect(image.image, isA<AssetImage>());
+        expect(image.semanticLabel, 'Saysoh');
+      }
+      expect(
+        find.textContaining('Check delivery', findRichText: true),
+        findsWidgets,
+      );
+    });
 
     testWidgets('Detail_SelectType_ShowsChoiceChips', (tester) async {
       await tester.pumpWidget(buildSheet(request: makeRequest()));
@@ -113,7 +137,7 @@ void main() {
       await tester.pumpWidget(buildSheet(request: makeRequest()));
       await openSheet(tester);
 
-      final submitButton = find.byKey(const Key('detail-submit'));
+      final submitButton = find.byKey(const Key('detail-review'));
       expect(submitButton, findsOneWidget);
       // Button should be disabled (onPressed is null)
       final button = tester.widget<ElevatedButton>(submitButton);
@@ -157,8 +181,25 @@ void main() {
       await tester.tap(find.text('Approve'));
       await tester.pumpAndSettle();
 
-      // Submit should now be enabled
+      final review = find.byKey(const Key('detail-review'));
+      expect(find.byKey(const Key('detail-submit')), findsNothing);
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      expect(find.text('Review your answer'), findsOneWidget);
+      expect(find.text('Approve'), findsOneWidget);
+      expect(submitted, isFalse);
+      await tester.tap(find.text('Edit answer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Deny'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(review);
+      await tester.tap(review);
+      await tester.pumpAndSettle();
+      expect(find.text('Deny'), findsOneWidget);
+      expect(find.text('Approve'), findsNothing);
       final submitButton = find.byKey(const Key('detail-submit'));
+      await tester.ensureVisible(submitButton);
       final button = tester.widget<ElevatedButton>(submitButton);
       expect(button.onPressed, isNotNull);
 
@@ -264,7 +305,7 @@ void main() {
 
       expect(find.byKey(const Key('response-input-signature')), findsOneWidget);
       expect(find.textContaining('handwritten'), findsOneWidget);
-      expect(find.byKey(const Key('detail-submit')), findsNothing);
+      expect(find.byKey(const Key('detail-review')), findsNothing);
     });
   });
 
@@ -324,7 +365,7 @@ void main() {
       expect(find.byKey(const Key('detail-summary')), findsOneWidget);
       expect(find.byKey(const Key('detail-description')), findsOneWidget);
       expect(find.byKey(const Key('detail-expiry')), findsOneWidget);
-      expect(find.byKey(const Key('detail-submit')), findsOneWidget);
+      expect(find.byKey(const Key('detail-review')), findsOneWidget);
       expect(find.byKey(const Key('response-input-select')), findsOneWidget);
     });
   });

@@ -48,6 +48,7 @@ class ProfileScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Brand(),
+                    const AboutProvider(showAddress: false),
                     const SizedBox(height: 20),
                     if (email != null && email.isNotEmpty)
                       Text(email, style: theme.textTheme.titleLarge),

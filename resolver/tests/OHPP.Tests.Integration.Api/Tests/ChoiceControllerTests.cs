@@ -83,6 +83,52 @@ public sealed class ChoiceControllerTests
     }
 
     [Fact]
+    public async Task DevicePending_OnlyTheBoundEnrollmentCanReadProtectedContent()
+    {
+        var requests = Substitute.For<IPendingRequestRepository>();
+        var devices = Substitute.For<IDeviceTokenRepository>();
+        var device = new Device
+        {
+            Id = Guid.NewGuid(), UserId = Guid.NewGuid(), Name = "Phone", DeviceType = "ios",
+            PublicKey = "original", KeyAlgorithm = "ES256", DeviceToken = "token", IsActive = true
+        };
+        var controller = new DeviceController(devices, requests, Substitute.For<IAttestationProcessingService>(), new());
+        var context = new DefaultHttpContext();
+        context.SetAuthenticatedPrincipal(new AuthenticatedPrincipal
+        {
+            UserId = device.UserId, TokenType = TokenType.Device, DeviceId = device.Id
+        });
+        controller.ControllerContext = new ControllerContext { HttpContext = context };
+        devices.GetByIdAsync(device.Id).Returns(device);
+        PendingRequest Question(Guid? bound = null) => new()
+        {
+            Id = Guid.NewGuid(), UserId = device.UserId, Type = "Text", RequestPayload = "{}",
+            Status = "Pending", AppId = "shop.test", ActionSummary = bound == null ? "Public" : "Sensitive",
+            RequiresDevice = bound != null, RequiredDeviceId = bound, RequiredDevicePublicKey = "original",
+            RequiredDeviceType = "ios"
+        };
+        var delegated = Question();
+        delegated.DelegatedToUserId = Guid.NewGuid();
+        var ordinary = Question();
+        var restricted = Question(device.Id);
+        requests.GetPendingByUserIdAsync(device.UserId).Returns([ordinary, restricted, Question(Guid.NewGuid()), delegated]);
+        async Task<Guid[]> Visible() => Assert.IsAssignableFrom<IEnumerable<DeviceParticipationRequest>>(
+            Assert.IsType<OkObjectResult>(await controller.GetPending()).Value).Select(x => x.RequestId).ToArray();
+
+        Assert.Equal(new[] { ordinary.Id, restricted.Id }, await Visible());
+        device.PublicKey = "replacement";
+        Assert.Equal(new[] { ordinary.Id }, await Visible());
+        device.PublicKey = null;
+        Assert.Equal(new[] { ordinary.Id }, await Visible());
+        device.PublicKey = "original";
+        device.DeviceType = "android";
+        Assert.Equal(new[] { ordinary.Id }, await Visible());
+        device.DeviceType = "ios";
+        device.IsActive = false;
+        Assert.DoesNotContain(restricted.Id, await Visible());
+    }
+
+    [Fact]
     public async Task Portal_ProtectedRequestIsReadOnlyEvenWithoutAnActiveEnrollment()
     {
         var requests = Substitute.For<IPendingRequestRepository>();
@@ -112,7 +158,7 @@ public sealed class ChoiceControllerTests
         using var response = JsonDocument.Parse(JsonSerializer.Serialize(pending.Value));
         var item = Assert.Single(response.RootElement.EnumerateArray());
         Assert.True(item.GetProperty("requiresDevice").GetBoolean());
-        Assert.Equal("selected", item.GetProperty("category").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("category").ValueKind);
         Assert.DoesNotContain("Private", item.GetRawText());
         Assert.Equal(JsonValueKind.Null, item.GetProperty("options").ValueKind);
 

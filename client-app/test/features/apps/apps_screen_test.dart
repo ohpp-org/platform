@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -103,10 +104,17 @@ void main() {
       await review('unknown.test');
       await tap('connection-decline');
       expect(source.processedPayload, isNull);
-      final payload = await review('repairs.test');
+      await review('familiar.test');
+      await tap('connection-confirm');
+      expect(find.textContaining('Connected to familiar.test'), findsNothing);
+      expect(find.textContaining('earlier connection'), findsOneWidget);
+      expect(find.byKey(const Key('paste-challenge-field')), findsNothing);
+      await tap('connection-decline');
+      source.processedPayload = null;
+      final payload = await review('demo.app');
       await tap('connection-confirm');
       expect(source.processedPayload, payload);
-      expect(find.textContaining('Connected to repairs.test'), findsOneWidget);
+      expect(find.textContaining('Connected to demo.app'), findsOneWidget);
     });
 
     for (final nextUser in ['Sam', 'Bea']) {
@@ -455,7 +463,10 @@ void _connectViaChallengeTests() {
           );
           final notifier = AppsNotifier(dataSource: source);
 
-          final ok = await notifier.connectViaChallenge('BASE64PAYLOAD');
+          final ok = await notifier.connectViaChallenge(
+            'BASE64PAYLOAD',
+            'demo.app',
+          );
 
           expect(ok, isTrue);
           expect(
@@ -474,15 +485,15 @@ void _connectViaChallengeTests() {
       );
 
       test(
-        'returns false and records an error when processChallenge fails',
+        'refreshes connections without confirming when processChallenge fails',
         () async {
           final source = _RecordingAppsSource()..throwOnProcess = true;
           final notifier = AppsNotifier(dataSource: source);
 
-          final ok = await notifier.connectViaChallenge('BAD');
+          final ok = await notifier.connectViaChallenge('BAD', 'demo.app');
 
           expect(ok, isFalse);
-          expect(notifier.state.error, isNotNull);
+          expect(source.fetchCount, 1);
         },
       );
     },

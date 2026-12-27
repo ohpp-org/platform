@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Human Signal palette. Use the active color scheme for foregrounds.
+/// Shared web and mobile palette. Use the active color scheme for foregrounds.
 class AppColors {
   AppColors._();
 

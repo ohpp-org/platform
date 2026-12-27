@@ -1,8 +1,13 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val hosted = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").any { String(Base64.getDecoder().decode(it), Charsets.UTF_8) == "APP_BRAND=saysoh" }
 
 android {
     namespace = "dev.ohpp.ohpp_client"
@@ -15,6 +20,8 @@ android {
     }
 
     defaultConfig {
+        manifestPlaceholders["clientName"] = if (hosted) "Saysoh" else "Participation"
+        manifestPlaceholders["clientIcon"] = if (hosted) "@mipmap/ic_saysoh" else "@mipmap/ic_launcher"
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "dev.ohpp.ohpp_client"
         // You can update the following values to match your application needs.

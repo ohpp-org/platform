@@ -42,7 +42,7 @@ class AppearanceScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
             const Text(
-              'Your theme applies until you close OHPP. To make text larger, change your phone’s text size in accessibility settings.',
+              'Your theme applies until you close the app. To make text larger, change your phone’s text size in accessibility settings.',
             ),
           ],
         ),

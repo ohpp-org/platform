@@ -17,15 +17,10 @@ final sseClientProvider = Provider<SseClient?>((ref) => null);
 /// poll is a safety net when the stream is down.
 final sseConnectedProvider = StateProvider<bool>((ref) => false);
 
-/// Provider for the offline queue drain callback.
-final offlineQueueDrainProvider = Provider<Future<void> Function()?>(
-  (ref) => null,
-);
-
 /// Widget that manages app lifecycle events:
 /// - On login: connects SSE, triggers full sync
 /// - On SSE event: adds new request to pending provider
-/// - On connectivity restore: drains offline queue
+/// - On connectivity restore: reconciles uncertain sends without replay
 /// - On logout: disconnects SSE
 /// - On app resume: reconnects SSE if authenticated
 class AppLifecycleManager extends ConsumerStatefulWidget {
@@ -160,15 +155,6 @@ class _AppLifecycleManagerState extends ConsumerState<AppLifecycleManager>
   }
 
   void _onConnectivityRestored() {
-    // Drain offline queue
-    final drain = ref.read(offlineQueueDrainProvider);
-    if (drain != null) {
-      drain().then((_) {
-        // Update queue badge count
-        ref.read(pendingProvider.notifier).updateQueueCount(0);
-      });
-    }
-
     // Reconnect SSE if authenticated
     final auth = ref.read(authProvider);
     if (auth.state == AuthState.authenticated) {

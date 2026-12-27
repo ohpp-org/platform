@@ -12,6 +12,18 @@ void main() {
     apiClient = TypedApiClient(dio: fakeDio);
   });
 
+  test('An unexpected success code cannot acknowledge consent or a reply', () async {
+    fakeDio.statusCode = 202;
+    fakeDio.responseData = {'appId': 'shop.test', 'attestation': 'pending'};
+    await expectLater(apiClient.processChallenge('link'), throwsA(isA<ApiException>()));
+    await expectLater(apiClient.submitAttestation(requestId: 'r1', attestationPayload: '{}',
+        deviceSignature: 'sig'), throwsA(isA<ApiException>()));
+    fakeDio.statusCode = 200;
+    fakeDio.responseData = {};
+    await expectLater(apiClient.submitAttestation(requestId: 'r1', attestationPayload: '{}',
+        deviceSignature: 'sig'), throwsA(isA<ApiException>()));
+  });
+
   // --- Happy path ---
 
   group('Successful responses', () {
@@ -27,7 +39,7 @@ void main() {
     });
 
     test('submitAttestation_Returns200_Success', () async {
-      fakeDio.responseData = {'status': 'ok'};
+      fakeDio.responseData = {'attestation': 'provider record'};
 
       // Should not throw
       await apiClient.submitAttestation(

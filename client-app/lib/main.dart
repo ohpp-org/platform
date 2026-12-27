@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:ui';
 
 import 'package:dio/dio.dart';
@@ -20,6 +21,7 @@ import 'core/api/typed_api_client.dart';
 import 'core/auth/auto_approve_biometric_provider.dart';
 import 'core/auth/biometric_service.dart';
 import 'core/auth/real_local_auth_provider.dart';
+import 'core/auth/test_mode.dart';
 import 'core/crypto/agent_crypto_service.dart';
 import 'core/crypto/real_crypto_service.dart';
 import 'core/device/device_registration_service.dart';
@@ -33,6 +35,7 @@ import 'core/telemetry/otlp_telemetry_service.dart';
 import 'core/telemetry/telemetry_service.dart';
 import 'features/login/login_screen.dart';
 import 'features/login/phone_activation.dart';
+import 'features/pending/answer_journal.dart';
 import 'features/pending/attestation_builder.dart';
 import 'features/pending/pending_screen.dart';
 import 'features/rules/rule_engine.dart';
@@ -63,26 +66,24 @@ const _crashDsn = String.fromEnvironment('CRASH_DSN', defaultValue: '');
 
 /// Umami host + website UUID (the analytics key) for product analytics.
 /// Empty => disabled.
-const _analyticsHost = String.fromEnvironment('ANALYTICS_HOST', defaultValue: '');
+const _analyticsHost = String.fromEnvironment(
+  'ANALYTICS_HOST',
+  defaultValue: '',
+);
 const _analyticsKey = String.fromEnvironment('ANALYTICS_KEY', defaultValue: '');
 
 /// Resolver certificate pin(s) - `sha256/<base64>`, comma-separated primary+backup.
 /// Empty => pinning disabled (fail-open for non-TLS/dev). Set for pinned builds.
-const _resolverCertPin = String.fromEnvironment('RESOLVER_CERT_PIN', defaultValue: '');
+const _resolverCertPin = String.fromEnvironment(
+  'RESOLVER_CERT_PIN',
+  defaultValue: '',
+);
 
 /// Dev-only step-ca root CA (PEM) to trust in dev builds, via --dart-define.
-const _devRootCaPem = String.fromEnvironment('DEV_ROOT_CA_PEM', defaultValue: '');
-
-/// Anti-agent primitive selection. The app's purpose is that a HUMAN proves
-/// participation: on real builds the signing key is Secure-Enclave-bound and
-/// biometric-gated so no on-device agent can answer. That hardware cannot be
-/// driven by an automated agent on a simulator, so `test` substitutes an
-/// agent-friendly software signer + auto-approve biometric behind the same
-/// abstractions. Defaults to `real`; the sim/e2e make targets pass `test`.
-/// Release/device builds must NEVER pass `test`.
-const _antiAgentMode =
-    String.fromEnvironment('OHPP_ANTI_AGENT_MODE', defaultValue: 'real');
-const _isAgentTestMode = _antiAgentMode == 'test';
+const _devRootCaPem = String.fromEnvironment(
+  'DEV_ROOT_CA_PEM',
+  defaultValue: '',
+);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -93,6 +94,8 @@ Future<void> main() async {
     runApp(const ProviderScope(child: MaterialApp(home: PendingScreen())));
     return;
   }
+
+  final invitations = InvitationRoutes();
 
   // --- Observability seams (U7.1) ---
   // Resolve each seam from its --dart-define; unset => no-op. Kept in main.dart
@@ -112,7 +115,11 @@ Future<void> main() async {
     );
   };
   PlatformDispatcher.instance.onError = (Object error, StackTrace stack) {
-    crashReporter.recordError(error, stack, context: {'source': 'PlatformDispatcher.onError'});
+    crashReporter.recordError(
+      error,
+      stack,
+      context: {'source': 'PlatformDispatcher.onError'},
+    );
     return true; // handled
   };
 
@@ -181,15 +188,20 @@ Future<void> main() async {
   );
 
   // Anti-agent primitives, selected ONCE at the composition root by build flag.
-  // real  -> Secure Enclave signing + real biometric prompt (release/device).
+  // real  -> platform signing + biometric prompt (release/device).
   // test  -> software ES256 signer + auto-approve biometric (sim/automation).
   final DeviceKeyStore cryptoService =
-      _isAgentTestMode ? AgentCryptoService(storage: storage) : RealCryptoService();
-  final BiometricProvider biometricProvider = _isAgentTestMode
-      ? const AutoApproveBiometricProvider()
-      : RealLocalAuthProvider();
-  DevLog.instance.info('auth',
-      'Anti-agent mode: $_antiAgentMode (${_isAgentTestMode ? 'software signer + auto-approve' : 'Secure Enclave + real biometric'})');
+      simulationEnabled
+          ? AgentCryptoService(storage: storage)
+          : RealCryptoService();
+  final BiometricProvider biometricProvider =
+      simulationEnabled
+          ? const AutoApproveBiometricProvider()
+          : RealLocalAuthProvider();
+  DevLog.instance.info(
+    'auth',
+    'Signing mode (${simulationEnabled ? 'software signer + auto-approve' : 'device signer'})',
+  );
 
   final deviceWrites = DeviceSessionQueue();
   Future<void> clearSession() async {
@@ -204,22 +216,25 @@ Future<void> main() async {
   session = AuthNotifier(
     validToken: authInterceptor.validToken,
     clearSession: clearSession,
-    resume: (token, current) => deviceWrites.run(() {
-      if (!current()) throw StateError('Session ended');
-      return resumePhone(
-        dio: transport,
-        identityToken: token,
-        device: deviceService,
-        publicKey: cryptoService.existingPublicKey,
-        current: current,
-      );
-    }),
+    resume:
+        (token, current) => deviceWrites.run(() {
+          if (!current()) throw StateError('Session ended');
+          return resumePhone(
+            dio: transport,
+            identityToken: token,
+            device: deviceService,
+            publicKey: cryptoService.existingPublicKey,
+            current: current,
+          );
+        }),
     activate:
-        (token) => deviceWrites.run(() => activatePhone(
-          identityToken: token,
-          device: deviceService,
-          publicKey: cryptoService.ensurePublicKey,
-        )),
+        (token) => deviceWrites.run(
+          () => activatePhone(
+            identityToken: token,
+            device: deviceService,
+            publicKey: cryptoService.ensurePublicKey,
+          ),
+        ),
   );
 
   runApp(
@@ -243,13 +258,17 @@ Future<void> main() async {
           // Only a confirmed returning device bypasses setup.
           final broker = ResolverAuth(transport, _resolverBaseUrl);
           Future<bool> submit(
-            String email, String password, {bool create = false}
-          ) async {
+            String email,
+            String password, {
+            bool create = false,
+          }) async {
             final attempt = ref.read(authProvider);
             if (attempt.state != AuthState.unauthenticated) return false;
             bool current() => identical(ref.read(authProvider), attempt);
             final account = await broker.authenticate(
-              email, password, create: create,
+              email,
+              password,
+              create: create,
             );
             if (account == null) return false;
             final accessToken = account.accessToken;
@@ -273,21 +292,29 @@ Future<void> main() async {
 
             if (!current()) return false;
             authInterceptor.startSession();
-            ref.read(authProvider.notifier).login(
-              userId: account.userId,
-              email: account.email,
-              accessToken: accessToken,
-            );
+            ref
+                .read(authProvider.notifier)
+                .login(
+                  userId: account.userId,
+                  email: account.email,
+                  accessToken: accessToken,
+                );
             return true;
           }
 
           return LoginNotifier(
             onLogin: submit,
-            onRegister: (email, password) => submit(email, password, create: true),
+            onRegister:
+                (email, password) => submit(email, password, create: true),
           );
         }),
         pendingProvider.overrideWith((ref) {
+          final account = ref.read(authProvider).userId;
           return PendingNotifier(
+            journal:
+                account == null
+                    ? null
+                    : AnswerJournal(storage, providerOrigin, account),
             dataSource: ResolverPendingDataSource(api: typedApi),
             analytics: analytics,
           );
@@ -316,16 +343,14 @@ Future<void> main() async {
                     )
                     .toList();
             return ProfileData(
-              user: {
-                'email': auth.email ?? '',
-                'resolverUrl': providerOrigin,
-              },
+              user: {'email': auth.email ?? '', 'resolverUrl': providerOrigin},
               devices: devices,
             );
           },
         ),
         attestationServiceProvider.overrideWithValue(
           AttestationService(
+            authenticatesWhileSigning: Platform.isAndroid && !simulationEnabled,
             ruleEngine: RuleEngine(),
             biometricService: BiometricService(provider: biometricProvider),
             attestationBuilder: AttestationBuilder(
@@ -345,15 +370,9 @@ Future<void> main() async {
             getAuthToken: () => storage.read(key: 'ohpp_device_token'),
             onEvent: (event) {
               if (!session.isAuthenticated) return;
-              switch (event.type) {
-                case 'new_request':
-                  // Payload is the full DeviceParticipationRequest JSON.
-                  ref.read(pendingProvider.notifier).addFromSse(event.data);
-                case 'request_expired':
-                case 'request_cancelled':
-                  final id = event.data['requestId'] as String? ?? '';
-                  ref.read(pendingProvider.notifier).removeById(id);
-              }
+              ref
+                  .read(pendingProvider.notifier)
+                  .onEvent(event.type, event.data);
             },
             connectionProvider: HttpSseConnectionProvider(),
             onConnectionStateChanged: (connected) {
@@ -374,7 +393,7 @@ Future<void> main() async {
           (ref) => DeveloperSettingsNotifier(storage: storage),
         ),
       ],
-      child: const OhppApp(),
+      child: OhppApp(routes: invitations),
     ),
   );
 

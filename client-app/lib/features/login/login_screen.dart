@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-
 import 'package:ohpp_client/core/api/resolver_auth.dart';
 import 'package:ohpp_client/core/theme/brand.dart';
-import 'package:ohpp_client/shared/providers/auth_provider.dart';
 
 typedef LoginCallback = Future<bool> Function(String email, String password);
 
@@ -149,7 +147,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Provider · $providerOrigin',
+                        'Provider · $providerLabel',
                         style: theme.textTheme.bodyLarge,
                       ),
                       const SizedBox(height: 20),
@@ -278,6 +276,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               : 'Create account',
                         ),
                       ),
+                      const AboutProvider(showAddress: false),
                       if (!_create)
                         const ExpansionTile(
                           title: Text('Trouble signing in?'),

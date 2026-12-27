@@ -67,14 +67,17 @@ class ChallengeParser {
       if (uri == null) {
         return const ChallengeParseResult.failure(ChallengeError.format);
       }
+      final String? challengeParam;
+      try {
+        challengeParam = uri.queryParametersAll['challenge']?.singleOrNull;
+      } on FormatException {
+        return const ChallengeParseResult.failure(ChallengeError.format);
+      }
       if (uri.authority != 'register' ||
           uri.path.isNotEmpty ||
           uri.hasFragment ||
-          uri.queryParametersAll['challenge']?.length != 1) {
-        return const ChallengeParseResult.failure(ChallengeError.invalid);
-      }
-      final challengeParam = uri.queryParameters['challenge'];
-      if (challengeParam == null || challengeParam.isEmpty) {
+          challengeParam == null ||
+          challengeParam.isEmpty) {
         return const ChallengeParseResult.failure(ChallengeError.invalid);
       }
       base64Payload = challengeParam;

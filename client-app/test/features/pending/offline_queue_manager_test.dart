@@ -23,7 +23,17 @@ void main() {
     );
   }
 
-  // --- Happy path ---
+  test('Offline queue requires fresh eligibility for each individual retry', () async {
+    await manager.enqueue(makeAttestation(requestId: 'already-recorded'));
+    await manager.enqueue(makeAttestation(requestId: 'eligible'));
+    await manager.drain();
+    expect(submitter.submitCount, 0);
+    await manager.drain(canRetry: (signed) async => signed.requestId == 'eligible');
+    expect(submitter.submittedIds, ['eligible']);
+    expect(await manager.getQueueCount(), 1);
+  });
+
+  Future<DrainResult> drainEligible() => manager.drain(canRetry: (_) async => true);
 
   group('Enqueue', () {
     test('enqueue_StoresAttestationInDB', () async {
@@ -46,7 +56,7 @@ void main() {
     test('drain_OnlineWithEntries_AttemptsDelivery', () async {
       await manager.enqueue(makeAttestation());
 
-      final result = await manager.drain();
+      final result = await drainEligible();
 
       expect(submitter.submitCount, equals(1));
       expect(result.delivered, equals(1));
@@ -55,7 +65,7 @@ void main() {
     test('drain_DeliverySuccess_MarksDelivered', () async {
       await manager.enqueue(makeAttestation());
 
-      await manager.drain();
+      await drainEligible();
 
       expect(store.entries.first.status, equals(QueueStatus.delivered));
     });
@@ -65,7 +75,7 @@ void main() {
       await manager.enqueue(makeAttestation(requestId: 'req-2'));
       await manager.enqueue(makeAttestation(requestId: 'req-3'));
 
-      await manager.drain();
+      await drainEligible();
 
       // All delivered in order
       expect(submitter.submittedIds, equals(['req-1', 'req-2', 'req-3']));
@@ -75,7 +85,7 @@ void main() {
       await manager.enqueue(makeAttestation());
 
       expect(await manager.getQueueCount(), equals(1));
-      await manager.drain();
+      await drainEligible();
       expect(await manager.getQueueCount(), equals(0));
     });
 
@@ -100,7 +110,7 @@ void main() {
       submitter.errorToReturn = 'CONFLICT';
       await manager.enqueue(makeAttestation());
 
-      final result = await manager.drain();
+      final result = await drainEligible();
 
       expect(result.failed, equals(1));
       expect(store.entries.first.status, equals(QueueStatus.failed));
@@ -110,7 +120,7 @@ void main() {
       submitter.errorToReturn = 'SERVER_ERROR';
       await manager.enqueue(makeAttestation());
 
-      await manager.drain();
+      await drainEligible();
 
       expect(store.entries.first.attempts, equals(1));
       expect(store.entries.first.status, equals(QueueStatus.pending));
@@ -126,7 +136,7 @@ void main() {
         createdAt: DateTime.now().toUtc(),
       ));
 
-      final result = await manager.drain();
+      final result = await drainEligible();
 
       expect(result.failed, equals(1));
       expect(store.entries.first.status, equals(QueueStatus.failed));
@@ -141,7 +151,7 @@ void main() {
         createdAt: DateTime.now().toUtc(),
       ));
 
-      final result = await manager.drain();
+      final result = await drainEligible();
 
       expect(result.expired, equals(1));
       expect(submitter.submitCount, equals(0)); // Never attempted
@@ -153,8 +163,8 @@ void main() {
       await manager.enqueue(makeAttestation());
 
       // Start two drains concurrently
-      final future1 = manager.drain();
-      final future2 = manager.drain();
+      final future1 = drainEligible();
+      final future2 = drainEligible();
 
       final result1 = await future1;
       final result2 = await future2;
@@ -164,7 +174,7 @@ void main() {
     });
 
     test('drain_EmptyQueue_NoOp', () async {
-      final result = await manager.drain();
+      final result = await drainEligible();
 
       expect(result.delivered, equals(0));
       expect(result.failed, equals(0));
