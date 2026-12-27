@@ -36,7 +36,7 @@ Both editions share app identifiers and provider-specific transport. `RESOLVER_U
 
 For an upgrade from a single-provider build, the publisher must set `--dart-define=LEGACY_PROVIDER_ORIGIN=<previous-HTTPS-origin>` from its own prior distribution records. This is an assertion about the original installation. Never infer it from the new default, an email address or a typed provider address. If installs with different origins cannot be distinguished reliably, omit the setting.
 
-An existing installation starts at the pinned previous provider even if the new default differs. Sign in there. Only a matching account, installation and key can resume. With no trusted previous origin, old material stays untouched and fresh setup uses a separate key. Contact the original operator for a trusted upgrade or recovery before revoking a device or changing providers. Unresolved submissions may block switching until recovered.
+An existing installation starts at the pinned previous provider even if the new default differs. Sign in there. Only a matching account, installation and key can resume. Switching stays blocked until the original account and installation are identified and its waiting work is clear. If the key changed or was revoked, sign out after checking your account or explicitly set up a new scoped key. With no trusted previous origin, old material stays untouched and fresh setup uses a separate key. Contact the original operator for a trusted upgrade or recovery before revoking a device or changing providers. Unresolved submissions may block switching until recovered.
 
 ## Link a phone
 
@@ -60,7 +60,7 @@ The default signer uses the device. Isolated simulator fixtures may explicitly s
 
 ### Distribution checks
 
-Android and iOS release builds require a public HTTPS provider and the real signer. Only public branding, origin and signer settings belong in the build. Use platform TLS trust. Development roots, test modes, custom pin settings and lab configuration are excluded. Do not distribute debug-signed packages. Obtain the operator’s distribution signing configuration and verify the final app identifiers, certificates, association files, hardware and recovery on eligible devices before release.
+Android and iOS release builds require a public HTTPS provider and the real signer. Only public branding, origin and signer settings belong in the build. Use platform TLS trust. Development roots, test modes, custom pin settings and lab configuration are excluded. Android release packaging now defaults to unsigned. Debug builds retain development signing. Do not distribute debug-signed packages. Obtain the operator’s distribution signing configuration and verify the final app identifiers, certificates, association files, hardware and recovery on eligible devices before release.
 
 ## Where to look
 

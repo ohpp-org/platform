@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/api/sse_client.dart';
+import 'package:ohpp_client/core/lifecycle/app_lifecycle_manager.dart';
 
 void main() {
   late SseClient client;
@@ -24,6 +26,24 @@ void main() {
 
   tearDown(() {
     client.disconnect();
+  });
+
+  test('ending the session during an event handshake closes cleanly', () async {
+    final dio = Dio();
+    final started = Completer<void>();
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) async {
+      started.complete();
+      handler.reject(await request.cancelToken!.whenCancel);
+    }));
+    final connection = HttpSseConnectionProvider(dio);
+    final stream = connection.connect('https://operator.org/events', {}).listen(
+      (_) => fail('A cancelled stream cannot deliver events'),
+    );
+    await started.future;
+    final stopped = stream.cancel();
+    connection.disconnect();
+    await stopped;
+    dio.close();
   });
 
   group('Connection', () {

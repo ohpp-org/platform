@@ -106,7 +106,7 @@ class AuthNotifier extends StateNotifier<AuthData> {
         PhoneResume.ready => AuthState.authenticated,
         PhoneResume.setup => AuthState.setup,
         PhoneResume.revoked => AuthState.revoked,
-        PhoneResume.changed => AuthState.changed,
+        PhoneResume.changed || PhoneResume.missingKey => AuthState.changed,
       };
     } catch (_) {
       // A failed check never grants permission to enroll.

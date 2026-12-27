@@ -32,6 +32,8 @@ public class HostedPolicyTests
         var publicKey = key.ExportSubjectPublicKeyInfoPem();
         HostedPolicy.VerifyKey(key.ExportPkcs8PrivateKeyPem(), publicKey);
         Assert.ThrowsAny<CryptographicException>(() => HostedPolicy.VerifyKey(publicKey, publicKey));
+        Assert.ThrowsAny<CryptographicException>(() => HostedPolicy.VerifyKey(key.ExportPkcs8PrivateKeyPem(), key.ExportPkcs8PrivateKeyPem()));
+        Assert.ThrowsAny<CryptographicException>(() => HostedPolicy.VerifyKey(key.ExportPkcs8PrivateKeyPem(), publicKey + key.ExportPkcs8PrivateKeyPem()));
         Assert.ThrowsAny<CryptographicException>(() => HostedPolicy.VerifyKey(key.ExportPkcs8PrivateKeyPem(), other.ExportSubjectPublicKeyInfoPem()));
         Assert.ThrowsAny<CryptographicException>(() => HostedPolicy.VerifyKey(other.ExportPkcs8PrivateKeyPem(), other.ExportSubjectPublicKeyInfoPem()));
     }

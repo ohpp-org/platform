@@ -79,6 +79,52 @@ void main() {
     },
   );
 
+  test(
+    'pinned upgrades require the original account’s online status',
+    () async {
+      final store = inMemorySecureStorage();
+      await store.write(key: 'ohpp_install_id', value: 'original');
+      final choice = ProviderChoice(store, b, legacyOrigin: a);
+      expect(await choice.current(), a);
+      expect(await choice.select(b), isFalse);
+      final other = accountScope(a, '2');
+      await choice.begin(other);
+      await choice.finish(
+        other,
+        AnswerJournal(store, a, '2'),
+        () async => true,
+      );
+      expect(await choice.select(b), isFalse);
+      final original = accountScope(a, '1');
+      await choice.begin(original);
+      await choice.bindLegacy(original);
+      final journal = AnswerJournal(store, a, '1');
+      await choice.finish(original, journal, () async => false);
+      expect(await choice.select(b), isFalse);
+      await choice.finish(original, journal, () async => true);
+      expect(await choice.select(b), isTrue);
+    },
+  );
+
+  test('return consent is specific to the account and origin', () async {
+    final store = inMemorySecureStorage();
+    final choice = ProviderChoice(store, a);
+    final first = accountScope(a, '1');
+    final second = accountScope(a, '2');
+    expect(await choice.select(b), isTrue);
+    expect(await choice.select(a), isTrue);
+    expect(await choice.needsConsent(first), isTrue);
+    expect(await choice.needsConsent(second), isTrue);
+    await choice.confirmed(second);
+    expect(await choice.needsConsent(second), isFalse);
+    expect(await choice.needsConsent(first), isTrue);
+    await choice.confirmed(first);
+    expect(await choice.needsConsent(first), isFalse);
+    expect(await choice.select(b), isTrue);
+    expect(await choice.select(a), isTrue);
+    expect(await choice.needsConsent(first), isTrue);
+  });
+
   test('provider, port and subject isolate enrolment and signing keys', () {
     expect(accountScope(a, '1'), isNot(accountScope(b, '1')));
     expect(accountScope(a, '1'), isNot(accountScope(a, '2')));

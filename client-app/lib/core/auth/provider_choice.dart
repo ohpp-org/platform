@@ -50,6 +50,11 @@ class ProviderChoice {
   }
 
   Future<void> begin(String scope) async {
+    // A first launch at the pinned origin may check the prior installation.
+    // Every subsequent account change needs its own return decision.
+    if (await storage.read(key: _confirm) == null) {
+      await storage.write(key: _confirm, value: scope);
+    }
     final accounts =
         await _accounts()
           ..add(scope);
@@ -76,21 +81,30 @@ class ProviderChoice {
     if (providerAddress(address, debug: debug) != address) return false;
     if (await current() == address) return true;
     if ((await _accounts()).isNotEmpty) return false;
+    final source = await storage.read(key: _source);
+    // A pre-upgrade account has no open-session marker until first login.
+    // Only its provider can identify the original installation.
+    if (source != null &&
+        address != source &&
+        await storage.read(key: _legacy) == null) {
+      return false;
+    }
     // Include unresolved sends from installations predating provider choice.
     if ((await storage.readAll()).keys.any(
           (key) => key.startsWith('answer-status-'),
         ) &&
-        address != await storage.read(key: _source)) {
+        address != source) {
       return false;
     }
-    await storage.write(key: _confirm, value: address);
+    await storage.write(key: _confirm, value: 'reconnect');
     await storage.write(key: _selected, value: address);
     return true;
   }
 
-  Future<bool> needsConsent(String origin) async =>
-      await storage.read(key: _confirm) == origin;
-  Future<void> confirmed() => storage.delete(key: _confirm);
+  Future<bool> needsConsent(String scope) async =>
+      await storage.read(key: _confirm) != scope;
+  Future<void> confirmed(String scope) =>
+      storage.write(key: _confirm, value: scope);
 
   Future<bool> mayCheckLegacy(String origin, String scope) async {
     if (origin != await storage.read(key: _source)) return false;

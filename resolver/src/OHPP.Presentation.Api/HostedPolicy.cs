@@ -13,6 +13,9 @@ public static class HostedPolicy
 
     public static void VerifyKey(string privatePem, string publicPem)
     {
+        if (!PemEncoding.TryFind(publicPem, out var fields) ||
+            publicPem[fields.Label] != "PUBLIC KEY" || publicPem[fields.Location] != publicPem.Trim())
+            throw new CryptographicException("Expected a public signing key.");
         using var signing = ECDsa.Create();
         using var verification = ECDsa.Create();
         signing.ImportFromPem(privatePem);

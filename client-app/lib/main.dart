@@ -408,11 +408,16 @@ void _start(
             publicKey: signing.existingPublicKey,
             current: current,
           );
-          if (status != PhoneResume.ready || !current()) return status;
-          if (legacy) await choice.bindLegacy(scope);
+          if (!current()) return status;
+          // A revoked or changed server row identifies the old account for
+          // the inbox check, but never authorizes reuse of its key.
+          if (legacy && status.recognizesInstallation) {
+            await choice.bindLegacy(scope);
+          }
+          if (status != PhoneResume.ready) return status;
           deviceService = candidate;
           cryptoService = signing;
-          await choice.confirmed();
+          await choice.confirmed(scope);
           return PhoneResume.ready;
         }),
     activate:
@@ -424,7 +429,7 @@ void _start(
           )) {
             return false;
           }
-          await choice.confirmed();
+          await choice.confirmed(scope);
           return true;
         }),
   );
@@ -520,7 +525,7 @@ void _start(
               if (!current()) return false;
 
               final returning =
-                  await choice.needsConsent(origin) &&
+                  await choice.needsConsent(scope) &&
                   (await deviceService.storedInstallId() != null ||
                       (await choice.mayCheckLegacy(origin, scope) &&
                           await device(legacy: true).storedInstallId() !=

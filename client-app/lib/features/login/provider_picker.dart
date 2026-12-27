@@ -40,7 +40,7 @@ class _ProviderPickerState extends State<ProviderPicker> {
         return;
       }
       _error =
-          'Sign in again with your previous account. Finish waiting questions and check uncertain answers, then sign out while online.';
+          'Sign in again with your previous account. Finish waiting questions and check uncertain answers, then sign out while online. If your original phone link is missing, open your previous provider’s web app and contact them for help.';
     } catch (_) {
       _error =
           'Couldn’t check this phone. Keep your current provider and try again.';

@@ -143,8 +143,12 @@ void main() {
           dio: dio,
           publicKey: () async => null,
         ),
-        PhoneResume.changed,
+        PhoneResume.missingKey,
       );
+      expect(PhoneResume.missingKey.recognizesInstallation, isFalse);
+      expect(PhoneResume.setup.recognizesInstallation, isFalse);
+      expect(PhoneResume.changed.recognizesInstallation, isTrue);
+      expect(PhoneResume.revoked.recognizesInstallation, isTrue);
       // An unreadable or incompatible key is different from a missing
       // credential. Never silently relink or reuse a previous bearer.
       await expectLater(

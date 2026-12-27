@@ -7,7 +7,16 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'package:ohpp_client/core/observability/dev_logger.dart';
 
-enum PhoneResume { setup, revoked, changed, ready }
+enum PhoneResume {
+  setup,
+  missingKey,
+  revoked,
+  changed,
+  ready;
+
+  bool get recognizesInstallation =>
+      this == revoked || this == changed || this == ready;
+}
 
 /// Manages device identity with the Resolver.
 ///

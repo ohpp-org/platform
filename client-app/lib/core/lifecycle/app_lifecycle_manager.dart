@@ -175,26 +175,31 @@ class HttpSseConnectionProvider implements SseConnectionProvider {
   @override
   Stream<String> connect(String url, Map<String, String> headers) async* {
     final cancel = _cancel = CancelToken();
-    final response = await transport.get<ResponseBody>(
-      url,
-      cancelToken: cancel,
-      options: Options(
-        responseType: ResponseType.stream,
-        followRedirects: false,
-        receiveTimeout: Duration.zero,
-        headers: {
-          ...headers,
-          'Accept': 'text/event-stream',
-          'Cache-Control': 'no-cache',
-        },
-      ),
-    );
-    if (response.statusCode != 200 ||
-        response.data == null ||
-        cancel.isCancelled) {
-      return;
+    try {
+      final response = await transport.get<ResponseBody>(
+        url,
+        cancelToken: cancel,
+        options: Options(
+          responseType: ResponseType.stream,
+          followRedirects: false,
+          receiveTimeout: Duration.zero,
+          headers: {
+            ...headers,
+            'Accept': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+          },
+        ),
+      );
+      if (response.statusCode != 200 ||
+          response.data == null ||
+          cancel.isCancelled) {
+        return;
+      }
+      yield* response.data!.stream.cast<List<int>>().transform(utf8.decoder);
+    } on DioException {
+      // Disconnect can race the HTTP handshake after the listener detached.
+      if (!cancel.isCancelled) rethrow;
     }
-    yield* response.data!.stream.cast<List<int>>().transform(utf8.decoder);
   }
 
   @override
