@@ -52,6 +52,7 @@ void main() {
     final bad = base64Url.encode(utf8.encode('{"requesterAppId":42}'));
     expect(parser.parse(bad).error, ChallengeError.invalid);
     final good = makeCanonicalChallenge();
+    expect(parser.parse('ohpp://register?challenge=%FF').isSuccess, isFalse);
     expect(parser.parse('ohpp://login?challenge=$good').isSuccess, isFalse);
     expect(
       parser.parse('${makeFullUri(good)}&challenge=$good').isSuccess,

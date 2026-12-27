@@ -10,13 +10,52 @@ import 'features/apps/connection_dialog.dart';
 import 'shared/providers/appearance_provider.dart';
 import 'shared/providers/auth_provider.dart';
 
+/// Install before Flutter mounts its View. The default route observer tries
+/// to decode query parameters before application widgets receive the link.
+class InvitationRoutes with WidgetsBindingObserver {
+  InvitationRoutes() {
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  String _initial = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+  void Function(String)? _receive;
+
+  @override
+  Future<bool> didPushRouteInformation(
+    RouteInformation routeInformation,
+  ) async {
+    if (routeInformation.uri.scheme != 'ohpp') return false;
+    final link = routeInformation.uri.toString();
+    final receive = _receive;
+    if (receive == null) {
+      _initial = link;
+    } else {
+      receive(link);
+    }
+    return true;
+  }
+
+  void _attach(void Function(String) receive) {
+    _receive = receive;
+    receive(_initial);
+    _initial = '';
+  }
+
+  void _dispose() {
+    _receive = null;
+    WidgetsBinding.instance.removeObserver(this);
+  }
+}
+
 class OhppApp extends ConsumerStatefulWidget {
-  const OhppApp({super.key});
+  const OhppApp({super.key, this.routes});
+  final InvitationRoutes? routes;
   @override
   ConsumerState<OhppApp> createState() => _OhppAppState();
 }
 
-class _OhppAppState extends ConsumerState<OhppApp> with WidgetsBindingObserver {
+class _OhppAppState extends ConsumerState<OhppApp> {
+  late final InvitationRoutes _routes;
   late final _links = DeepLinkHandler(
     isAuthenticated:
         () => ref.read(authProvider).state == AuthState.authenticated,
@@ -28,27 +67,16 @@ class _OhppAppState extends ConsumerState<OhppApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    final initial = WidgetsBinding.instance.platformDispatcher.defaultRouteName;
+    _routes = widget.routes ?? InvitationRoutes();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _links.handleDeepLink(initial);
+      if (mounted) _routes._attach(_links.handleDeepLink);
     });
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _routes._dispose();
     super.dispose();
-  }
-
-  @override
-  Future<bool> didPushRouteInformation(
-    RouteInformation routeInformation,
-  ) async {
-    // Never hand external links to the app router as arbitrary internal routes.
-    if (routeInformation.uri.scheme != 'ohpp') return false;
-    _links.handleDeepLink(routeInformation.uri.toString());
-    return true;
   }
 
   void _linksError() {

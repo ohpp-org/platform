@@ -76,6 +76,7 @@ void main() {
       'ohpp://register/path?challenge=x',
       'ohpp://register?challenge=x&challenge=y',
       'ohpp://register?challenge=x#frag',
+      'ohpp://register?challenge=%FF',
     ]) {
       test('rejects unexpected invitation URI $uri', () {
         handler.handleDeepLink(uri);

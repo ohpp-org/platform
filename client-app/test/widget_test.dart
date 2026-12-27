@@ -55,6 +55,11 @@ void main() {
       ..login(userId: 'sam', email: 'sam@example.test', accessToken: 't');
     await session.activate();
     final source = _Registration();
+    // Simulate startup, before Flutter mounts its default View observer.
+    await tester.pumpWidget(
+      const ViewCollection(views: []),
+      wrapWithView: false,
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -64,7 +69,7 @@ void main() {
           ),
           appsProvider.overrideWith((_) => AppsNotifier(dataSource: source)),
         ],
-        child: const OhppApp(),
+        child: OhppApp(routes: InvitationRoutes()),
       ),
     );
     await tester.pumpAndSettle();
@@ -77,6 +82,12 @@ void main() {
 
     String link(String app) =>
         'ohpp://register?challenge=${base64Url.encode(utf8.encode(jsonEncode({'appId': app, 'id': 'invite', 'expiry': '2099-01-01T00:00:00Z'})))}';
+    await tester.binding.handlePushRoute('ohpp://register?challenge=%E0%A4');
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('Invalid invitation'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
     await tap('tab-apps');
     await tap('apps-fab');
     await tap('connect-option-paste');
@@ -87,10 +98,7 @@ void main() {
     await tap('paste-challenge-submit');
     await tester.tap(find.byKey(const Key('connection-confirm')));
     await tester.pump();
-    await (tester.state(find.byType(OhppApp)) as WidgetsBindingObserver)
-        .didPushRouteInformation(
-          RouteInformation(uri: Uri.parse(link('second.test'))),
-        );
+    await tester.binding.handlePushRoute(link('second.test'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('second.test'), findsNothing);
@@ -98,10 +106,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Connected to first.test'), findsOneWidget);
     expect(source.calls, 1);
-    await (tester.state(find.byType(OhppApp)) as WidgetsBindingObserver)
-        .didPushRouteInformation(
-          RouteInformation(uri: Uri.parse(link('second.test'))),
-        );
+    await tester.binding.handlePushRoute(link('second.test'));
     await tester.pumpAndSettle();
     expect(find.text('second.test'), findsOneWidget);
     await tap('connection-decline');

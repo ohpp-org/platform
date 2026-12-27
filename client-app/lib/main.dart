@@ -95,6 +95,8 @@ Future<void> main() async {
     return;
   }
 
+  final invitations = InvitationRoutes();
+
   // --- Observability seams (U7.1) ---
   // Resolve each seam from its --dart-define; unset => no-op. Kept in main.dart
   // so the seam classes stay env-free and unit-testable.
@@ -391,7 +393,7 @@ Future<void> main() async {
           (ref) => DeveloperSettingsNotifier(storage: storage),
         ),
       ],
-      child: const OhppApp(),
+      child: OhppApp(routes: invitations),
     ),
   );
 

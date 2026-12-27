@@ -27,17 +27,26 @@ class DeepLinkHandler {
       return;
     }
 
+    // Uri lazily decodes percent-encoded UTF-8 on first parameter access.
+    final Map<String, List<String>> parameters;
+    try {
+      parameters = parsed.queryParametersAll;
+    } on FormatException {
+      onError('Invalid invitation');
+      return;
+    }
+
     if (parsed.authority != 'register' ||
         parsed.path.isNotEmpty ||
         parsed.hasFragment ||
-        parsed.queryParametersAll.length > 1 ||
-        (parsed.queryParametersAll['challenge']?.length ?? 0) > 1) {
+        parameters.length > 1 ||
+        (parameters['challenge']?.length ?? 0) > 1) {
       onError('Invalid invitation');
       return;
     }
 
     // Extract challenge parameter
-    final challenge = parsed.queryParameters['challenge'];
+    final challenge = parameters['challenge']?.singleOrNull;
     if (challenge == null || challenge.isEmpty) {
       onError('Missing challenge parameter');
       return;
