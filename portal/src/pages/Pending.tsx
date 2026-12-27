@@ -11,14 +11,18 @@ import { focusOnMount, link, muted, plainText, primary, providerName, recordedMe
 
 const poll = 3000
 
-async function getInbox(signal: AbortSignal, checkPolicy: boolean): Promise<PendingRequest[] | null> {
+type Inbox = PendingRequest[] | 'sign-in' | null
+
+async function getInbox(signal: AbortSignal, checkPolicy: boolean): Promise<Inbox> {
   if (checkPolicy) {
-    const { data, response } = await client.GET('/api/web-approvals/status', { signal })
+    const { data, response } = await client.GET('/api/web-approvals/status', { signal, cache: 'no-store' })
+    if (response.status === 401) return 'sign-in'
     if (!response.ok || !data) throw new Error('Status unavailable')
     if ((data as { enabled: boolean }).enabled !== true) return null
   }
   const { data, response } = await client.GET('/api/web-approvals/pending', { signal, cache: 'no-store' })
-  if (response.status === 403 || response.status === 401) return null
+  if (response.status === 401) return 'sign-in'
+  if (response.status === 403) return null
   if (!response.ok || !Array.isArray(data)) throw new Error('Questions unavailable')
   return (data as PendingRequest[]).map(request => request.requiresDevice ? {
     ...request, actionSummary: '', description: null, rationale: null,
@@ -28,9 +32,12 @@ async function getInbox(signal: AbortSignal, checkPolicy: boolean): Promise<Pend
 
 export function Pending() {
   return (
-    <div className="mx-auto max-w-3xl text-[#101D3B] [overflow-wrap:anywhere] dark:text-slate-50">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-bold tracking-tight" data-testid="ohpp.pending.heading">Questions</h1>
+    <div className="w-full space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow mb-2"><bdi>{providerName}</bdi></p>
+          <h1 className="page-title" data-testid="ohpp.pending.heading">Questions</h1>
+        </div>
         <a href="#saved-choices" className={`py-2 text-sm ${link}`}>Saved choices</a>
       </div>
       <BrowserPending />
@@ -54,9 +61,9 @@ function BrowserPending() {
     queryKey: pendingKey,
     // The pending endpoint checks eligibility on every poll. Recheck status
     // before loading the first list and after any access denial.
-    queryFn: ({ signal }) => getInbox(signal, !cache.getQueryData(pendingKey)),
+    queryFn: ({ signal }) => getInbox(signal, !Array.isArray(cache.getQueryData(pendingKey))),
     refetchInterval: poll,
-    enabled: !sending,
+    enabled: !sending && cache.getQueryData(pendingKey) !== 'sign-in',
     networkMode: 'always',
     staleTime: 0, gcTime: 0, retry: false,
   })
@@ -77,14 +84,15 @@ function BrowserPending() {
     const updates = () => cache.getQueryState(pendingKey)?.dataUpdateCount ?? 0
     const before = updates()
     const result = await inbox.refetch()
-    if (!result.isSuccess || updates() <= before || recordScope() !== scope) return
+    if (!result.isSuccess || !Array.isArray(result.data) || updates() <= before || recordScope() !== scope) return
     const current = result.data?.find(item => item.id === request.id && item.appId === request.appId)
     if (current && !current.requiresDevice && (!current.delegatedTo || current.delegatedToMe)) update(request)
   }
 
   // Keep answers out of the mutation cache. Never replay a write on reconnect.
   async function submit(request: PendingRequest, action: Action) {
-    if (busy.current || recordScope() !== scope || inbox.isError || !cache.getQueryData<PendingRequest[]>(pendingKey)?.includes(request)) return
+    const current = cache.getQueryData<Inbox>(pendingKey)
+    if (busy.current || recordScope() !== scope || inbox.isError || !Array.isArray(current) || !current.includes(request)) return
     const id = request.id
     if (request.expiresAt && !(Date.parse(request.expiresAt) > Date.now())) {
       update(request, 'expired')
@@ -106,7 +114,7 @@ function BrowserPending() {
         void cache.invalidateQueries({ queryKey: ['history'] })
         void cache.invalidateQueries({ queryKey: ['user-summary'] })
       } else if (response.status === 403 || response.status === 401) {
-        cache.setQueryData(pendingKey, null)
+        cache.setQueryData(pendingKey, response.status === 401 ? 'sign-in' : null)
         update(request)
       } else if (response.status === 400 || response.status === 422) {
         update(request, assign ? 'assignmentFailed' : 'rejected')
@@ -124,9 +132,15 @@ function BrowserPending() {
 
   if (recordScope() !== scope) return <p role="alert">Your session changed. Sign in again.</p>
   if (inbox.isPending) return <PendingSkeleton />
+  if (inbox.data === 'sign-in') return (
+    <div className="panel space-y-4">
+      <p role="alert">We couldn’t confirm your session. Check History after signing in before trying again.</p>
+      <a className="primary" href="/login">Sign in again</a>
+    </div>
+  )
   if (inbox.data === null) return <PhoneNotice retry={() => void inbox.refetch()} failed={inbox.isError} />
 
-  const requests = inbox.data ?? []
+  const requests = Array.isArray(inbox.data) ? inbox.data : []
   const visible = requests.filter(request => !['sent', 'conflict', 'expired'].includes(outcomes.get(request.id)?.state ?? ''))
   const stale = inbox.isError || inbox.isPaused
   return (
@@ -156,10 +170,8 @@ function BrowserPending() {
         </div>
       )}
       {visible.length > 0 && (
-        <div className="space-y-5">
-          <p className={muted}><span className="mr-2 inline-block size-2 rounded-full bg-[#FF5B30]" />
-            {visible.length} waiting · Check the service and details before you reply. Choosing an option doesn’t send it.
-          </p>
+        <div className="divide-y divide-slate-300 dark:divide-slate-600">
+          {visible.length > 1 && <p className="muted pb-4">{visible.length} questions waiting</p>}
           {visible.map(request => (
             <RequestCard
               key={JSON.stringify(request)} request={request} state={outcomes.get(request.id)?.state}
@@ -181,7 +193,7 @@ function PhoneNotice({ retry, failed }: { retry: () => void; failed: boolean }) 
   })
   return (
     <div className={`mt-5 space-y-3 ${surface}`} data-testid="ohpp.pending.disabled-notice">
-      <h2 className="text-xl font-semibold">Open OHPP on your enrolled iPhone</h2>
+      <h2 className="text-xl font-semibold">Open the app on your enrolled phone</h2>
       {typeof summary.data?.pendingCount === 'number' && <p>{summary.data.pendingCount} waiting</p>}
       <p className={muted}>You can’t answer or assign questions here while a device with a key is connected. If you’ve lost access, ask the service for a new question after setting up a replacement.</p>
       {failed && <p role="alert">Couldn’t refresh access.</p>}
@@ -255,88 +267,93 @@ function RequestCard({ request, state, locked, onDecision, check }: {
   }, [deadline, expired])
 
   return (
-    <article className={`space-y-4 ${surface}`} data-testid={`ohpp.pending.card.${id}`} aria-labelledby={`question-${id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <p className="font-semibold text-[#184BEB] dark:text-blue-300">From <bdi data-testid={`ohpp.pending.sender.${appId}`}>{request.appName && request.appName !== appId ? `${request.appName} (${appId})` : appId}</bdi></p>
-        {expiresAt && <p className="rounded-lg bg-orange-50 px-2.5 py-1 text-orange-900 dark:bg-orange-950 dark:text-orange-200">
-          Reply by <time dateTime={expiresAt}>{timestamp(expiresAt)}</time>
-        </p>}
-      </div>
-      <h2 ref={heading} tabIndex={-1} className="text-xl font-bold tracking-tight sm:text-2xl" id={`question-${id}`}>
-        <bdi>{request.requiresDevice ? 'Private question' : request.actionSummary}</bdi>
-      </h2>
-      {request.requiresDevice ? (
-        <p className={muted} data-testid={`ohpp.pending.requires-device.${id}`}>
-          This question requires your enrolled device. If it’s no longer available, ask the service for a new question.
+    <article className="stage py-6 first:pt-0" data-testid={`ohpp.pending.card.${id}`} aria-labelledby={`question-${id}`}>
+      <div className="bubble">
+        <p className="font-semibold sm:text-lg">
+          <bdi data-testid={`ohpp.pending.sender.${appId}`}>{request.appName || appId}</bdi> asks
         </p>
-      ) : <>
-        {!closed && (request.description || request.rationale) && (
-          <div className={`space-y-2 whitespace-pre-line border-l-2 border-blue-200 pl-4 dark:border-blue-500 ${muted}`}>
+        {request.appName && request.appName !== appId && <p className="text-blue-50"><bdi>{appId}</bdi></p>}
+        <h2 ref={heading} tabIndex={-1} className="page-title mb-3 mt-4 sm:mt-6" id={`question-${id}`}>
+          <bdi>{request.requiresDevice ? 'Private question' : request.actionSummary}</bdi>
+        </h2>
+        {!request.requiresDevice && !closed && (request.description || request.rationale) && (
+          <div className="space-y-2 whitespace-pre-line text-blue-50">
             {request.description && <p dir="auto">{plainText(request.description)}</p>}
             {request.rationale && <p dir="auto">{plainText(request.rationale)}</p>}
           </div>
         )}
-        {delegatedToMe && <p className={muted} data-testid={`ohpp.pending.delegated-to-me.${id}`}>Delegated to you. You can answer once and can’t pass this question on.</p>}
-        {waiting && <p role="status" className="font-semibold">{state === 'sending' ? 'Sending…' : 'Assigning…'}</p>}
-        {assigned || state === 'assigned' ? (
-          <p role="status" data-testid={`ohpp.pending.assigned.${id}`}>
-            Assigned to delegate <bdi>{assigned}</bdi>. Waiting for their answer. You can no longer answer this question.
+        {expiresAt && <p className="mt-4 text-sm font-semibold">
+          Reply by <time dateTime={expiresAt}>{timestamp(expiresAt)}</time>
+        </p>}
+      </div>
+      <div className="space-y-4">
+        {request.requiresDevice ? (
+          <p className={muted} data-testid={`ohpp.pending.requires-device.${id}`}>
+            This question requires your enrolled device. If it’s no longer available, ask the service for a new question.
           </p>
-        ) : expired && !waiting && !uncertain ? (
-          <p role="status">Time ran out. Ask the service for a new question.</p>
-        ) : (
-          <>
-            {uncertain && (
-              <div className="space-y-2" role="alert">
-                <p>We couldn’t check whether your answer or assignment arrived. Check status before sending again.</p>
-                <button type="button" className={secondary} onClick={() => void check()}>Check status</button>
-              </div>
-            )}
-            {state === 'rejected' && <p role="alert">The provider rejected this answer. Review it and try again.</p>}
-            <fieldset aria-labelledby={`question-${id}`} className="min-w-0 border-t border-slate-200 pt-4 dark:border-slate-700" disabled={locked || uncertain}>
-              {closed ? (
-                <button type="button" className={secondary} data-testid="ohpp.pending.reopen" onClick={() => {
-                  setClosed(false)
-                  heading.current?.focus()
-                }}>Answer yourself</button>
-              ) : (
-                <QuestionAnswer
-                  key={request.masked && (locked || !!state) ? state ?? 'locked' : 'draft'}
-                  request={request}
-                  onEdit={() => heading.current?.focus()}
-                  onSend={answer => onDecision({ answer })}
-                  onClose={() => {
-                    setClosed(true)
-                    heading.current?.focus()
-                  }}
-                >
-                  {owner && (
-                    <DelegateAssignmentForm
-                      request={request}
-                      onDelegate={onDecision}
-                      isDelegating={state === 'assigning'}
-                      delegateError={state === 'assignmentFailed' ? 'Could not assign this delegate. Check the ID and try again.' : null}
-                    />
-                  )}
-                  {owner && !locked && !uncertain && appId.trim() && category?.trim() && (
-                    <SaveChoiceForm
-                      requestId={id} appId={appId} category={category}
-                      options={request.options?.filter(option => option.key?.trim() && option.label?.trim() && !option.freeText) ?? []}
-                    />
-                  )}
-                </QuestionAnswer>
+        ) : <>
+          {delegatedToMe && <p className={muted} data-testid={`ohpp.pending.delegated-to-me.${id}`}>Delegated to you. You can answer once and can’t pass this question on.</p>}
+          {waiting && <p role="status" className="font-semibold">{state === 'sending' ? 'Sending…' : 'Assigning…'}</p>}
+          {assigned || state === 'assigned' ? (
+            <p role="status" data-testid={`ohpp.pending.assigned.${id}`}>
+              Assigned to delegate <bdi>{assigned}</bdi>. Waiting for their answer. You can no longer answer this question.
+            </p>
+          ) : expired && !waiting && !uncertain ? (
+            <p role="status">Time ran out. Ask the service for a new question.</p>
+          ) : (
+            <>
+              {uncertain && (
+                <div className="space-y-2" role="alert">
+                  <p>We couldn’t check whether your answer or assignment arrived. Check status before sending again.</p>
+                  <button type="button" className={secondary} onClick={() => void check()}>Check status</button>
+                </div>
               )}
-            </fieldset>
-          </>
-        )}
-      </>}
-      <div className="space-y-1">
-        <Reference id={id} />
-        <details className="text-sm">
-          <summary className="w-fit cursor-pointer py-2 font-medium">Question details</summary>
-          <p className={muted}>Asked {timestamp(request.createdAt)}{category && ` · ${category}`}</p>
-          <p className={muted}>The provider records the answer and how it was given. Only the service can confirm the outcome.</p>
-        </details>
+              {state === 'rejected' && <p role="alert">The provider rejected this answer. Review it and try again.</p>}
+              <fieldset aria-labelledby={`question-${id}`} className="min-w-0" disabled={locked || uncertain}>
+                {closed ? (
+                  <button type="button" className={secondary} data-testid="ohpp.pending.reopen" onClick={() => {
+                    setClosed(false)
+                    heading.current?.focus()
+                  }}>Answer yourself</button>
+                ) : (
+                  <QuestionAnswer
+                    key={request.masked && (locked || !!state) ? state ?? 'locked' : 'draft'}
+                    request={request}
+                    onEdit={() => heading.current?.focus()}
+                    onSend={answer => onDecision({ answer })}
+                    onClose={() => {
+                      setClosed(true)
+                      heading.current?.focus()
+                    }}
+                  >
+                    {owner && (
+                      <DelegateAssignmentForm
+                        request={request}
+                        onDelegate={onDecision}
+                        isDelegating={state === 'assigning'}
+                        delegateError={state === 'assignmentFailed' ? 'Could not assign this delegate. Check the ID and try again.' : null}
+                      />
+                    )}
+                    {owner && !locked && !uncertain && appId.trim() && category?.trim() && (
+                      <SaveChoiceForm
+                        requestId={id} appId={appId} category={category}
+                        options={request.options?.filter(option => option.key?.trim() && option.label?.trim() && !option.freeText) ?? []}
+                      />
+                    )}
+                  </QuestionAnswer>
+                )}
+              </fieldset>
+            </>
+          )}
+        </>}
+        <div className="space-y-1">
+          <Reference id={id} />
+          <details className="text-sm">
+            <summary className="w-fit cursor-pointer py-2 font-medium">Question details</summary>
+            <p className={muted}>Asked {timestamp(request.createdAt)}{category && ` · ${category}`}</p>
+            <p className={muted}>The provider records the answer and how it was given. Only the service can confirm the outcome.</p>
+          </details>
+        </div>
       </div>
     </article>
   )
@@ -458,12 +475,12 @@ function DelegateAssignmentForm({
 
   if (!open) {
     return (
-      <div className="pt-3 mt-3 border-t border-gray-100 dark:border-slate-700">
+      <div>
         <button
           type="button"
           data-testid={`ohpp.pending.delegate.open.${request.id}`}
           onClick={() => setOpen(true)}
-          className={secondary}
+          className="text-link min-h-11"
         >
           Let someone else answer
         </button>

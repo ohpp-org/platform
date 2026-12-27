@@ -4,7 +4,7 @@ import { api } from '../api/client'
 import { receipt, type Receipt, RecordedAnswer, recordScope, ViewAnswer } from '../components/AnswerRecord'
 import { ErrorState } from '../components/ErrorState'
 import { ListSkeleton } from '../components/Skeleton'
-import { field, link, muted, Reference, secondary, surface, timestamp } from '../components/QuestionDetails'
+import { field, link, muted, providerName, Reference, secondary, surface, timestamp } from '../components/QuestionDetails'
 import { EmptyState } from '../components/EmptyState'
 
 const PAGE_SIZE = 20
@@ -58,8 +58,9 @@ export function History() {
   const hasFilters = search.trim() !== '' || statusFilter !== 'all'
 
   return (
-    <div className="mx-auto max-w-3xl text-[#101D3B] [overflow-wrap:anywhere] dark:text-slate-50">
-      <h1 className="mb-2 text-3xl font-bold tracking-tight" data-testid="ohpp.history.heading">History</h1>
+    <div className="mx-auto w-full max-w-3xl">
+      <p className="eyebrow mb-3"><bdi>{providerName}</bdi></p>
+      <h1 className="page-title mb-4" data-testid="ohpp.history.heading">History</h1>
       <p className={muted}>Your provider’s records. Check with each service to find out whether it received your answer and what happened next.</p>
 
       {/* Search and filter bar */}
@@ -166,7 +167,7 @@ function HistoryCard({ entry, scope }: { entry: Receipt; scope: string }) {
         <p className={muted}><bdi>{entry.appName && entry.appName !== entry.appId ? `${entry.appName} (${entry.appId})` : entry.appId} · {entry.type}{entry.category && ` · ${entry.category}`}</bdi></p>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColor}`}>{entry.status}</span>
       </div>
-      <h2 id={`receipt-${entry.id}`} className="mt-2 text-lg font-semibold"><bdi>{entry.actionSummary}</bdi></h2>
+      <h2 id={`receipt-${entry.id}`} className="mt-3 text-2xl"><bdi>{entry.actionSummary}</bdi></h2>
       {entry.status === 'Resolved' && <>
         <RecordedAnswer entry={entry} />
         <ViewAnswer scope={scope} reference={entry} />

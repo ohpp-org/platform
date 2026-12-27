@@ -147,15 +147,15 @@ export const api = {
   },
 
   getRegisteredApps: async () => {
-    const { data, error } = await client.GET('/api/registrations/apps')
-    if (error) throw new Error(String(error))
-    return data as unknown as RegisteredApp[]
+    const { data, response } = await client.GET('/api/registrations/apps', { cache: 'no-store' })
+    if (response.status !== 200 || !Array.isArray(data)) throw new Error('Connections unavailable')
+    return data as RegisteredApp[]
   },
 
   revokeApp: async (id: string) => {
-    const { error } = await client.DELETE('/api/registrations/apps/{id}', {
+    const { response } = await client.DELETE('/api/registrations/apps/{id}', {
       params: { path: { id } },
     })
-    if (error) throw new Error(String(error))
+    if (response.status !== 204) throw new Error('Disconnection unconfirmed')
   },
 }

@@ -21,7 +21,7 @@ import { RegisterApp } from './pages/RegisterApp'
 import { ProtocolLab } from './pages/ProtocolLab'
 import { api, bindViewSession } from './api/client'
 import { hasValidSession, clearTokens, sessionId, sessionSubject, startTokenRefreshTimer } from './auth/token'
-import { Logo } from './components/Logo'
+import { Footer, Logo, product, PublicPage } from './components/Brand'
 import { ThemeToggle } from './components/ThemeToggle'
 
 const protocolLabEnabled = import.meta.env.VITE_ENABLE_PROTOCOL_LAB === 'true'
@@ -66,13 +66,15 @@ function AuthenticatedLayout() {
   }, [cache, session])
 
   if (changed) return (
-    <main className="reading">
-      <p role="alert" data-testid={invitation ? 'ohpp.registerapp.error' : 'ohpp.session.changed'}>
-        Your account or session changed. Sign in again to continue.
-      </p>
-      <Link to="/login" replace hash={invitation} className="primary"
-        data-testid={invitation ? 'ohpp.registerapp.sign-in' : 'ohpp.session.sign-in'}>Sign in again</Link>
-    </main>
+    <PublicPage>
+      <section className="reading">
+        <p role="alert" data-testid={invitation ? 'ohpp.registerapp.error' : 'ohpp.session.changed'}>
+          Your account or session changed. Sign in again to continue.
+        </p>
+        <Link to="/login" replace hash={invitation} className="primary"
+          data-testid={invitation ? 'ohpp.registerapp.sign-in' : 'ohpp.session.sign-in'}>Sign in again</Link>
+      </section>
+    </PublicPage>
   )
 
   const navLinks = [
@@ -86,26 +88,26 @@ function AuthenticatedLayout() {
   ] as const
 
   return (
-    <div className="min-h-screen">
+    <div className="shell">
       <a href="#main-content" data-testid="ohpp.nav.skip" className="skip-to-content"
         onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus() }}>
         Skip to content
       </a>
-      <header className="border-b border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800">
-        <nav aria-label="Main" className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 px-4 py-3 sm:px-6"
+      <header>
+        <nav aria-label="Main" className="masthead"
           onKeyDown={event => {
             if (event.key === 'Escape' && mobileMenuOpen) {
               setMobileMenuOpen(false)
               document.getElementById('menu-toggle')?.focus()
             }
           }}>
-          <Link to="/" className="wordmark mr-auto" aria-label="OHPP home" data-testid="ohpp.nav.home" onClick={() => setMobileMenuOpen(false)}>
-            <Logo size={34} /><span data-testid="ohpp.nav.link./">OHPP</span>
+          <Link to="/" className="mr-auto" aria-label={product + ' home'} data-testid="ohpp.nav.home" onClick={() => setMobileMenuOpen(false)}>
+            <span data-testid="ohpp.nav.link./"><Logo /></span>
           </Link>
-          <div className="order-2 flex items-center gap-3 lg:order-3">
+          <div className="order-2 flex items-center gap-1 lg:order-3">
             <ThemeToggle />
             <button id="menu-toggle" data-testid="ohpp.nav.mobile-menu-toggle"
-              className="secondary lg:hidden" aria-expanded={mobileMenuOpen} aria-controls="navigation"
+              className="nav-item lg:hidden" aria-expanded={mobileMenuOpen} aria-controls="navigation"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
               {mobileMenuOpen ? 'Close' : 'Menu'}
             </button>
@@ -124,9 +126,10 @@ function AuthenticatedLayout() {
           </div>
         </nav>
       </header>
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+      <main id="main-content" tabIndex={-1} className="content">
         <Outlet />
       </main>
+      <Footer />
     </div>
   )
 }
@@ -177,13 +180,26 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  defaultErrorComponent: () => (
+    <PublicPage>
+      <section className="reading">
+        <p className="eyebrow">Something went wrong</p>
+        <h1 className="page-title" role="alert">We couldn’t open this page.</h1>
+        <a className="primary" href="/">Back to home</a>
+      </section>
+    </PublicPage>
+  ),
   defaultNotFoundComponent: () => (
-    <div className="p-8 text-center" data-testid="ohpp.notfound">
-      <h1 className="text-2xl font-bold mb-2">Page not found</h1>
-      <p className="text-gray-600 dark:text-slate-400 text-sm">
-        The page you are looking for does not exist.
-      </p>
-    </div>
+    <PublicPage>
+      <div className="reading" data-testid="ohpp.notfound">
+        <p className="eyebrow">404</p>
+        <h1 className="page-title">Page not found</h1>
+        <p className="text-gray-600 dark:text-slate-400 text-sm">
+          Check the address or start again from your home page.
+        </p>
+        <Link className="primary" to="/">Back to home</Link>
+      </div>
+    </PublicPage>
   ),
 })
 

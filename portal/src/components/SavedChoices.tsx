@@ -77,7 +77,7 @@ export function SaveChoiceForm({
   const acknowledged = acknowledgement !== undefined && acknowledgedOption === acknowledgement
 
   return (
-    <div className="mt-3 border-t border-gray-100 pt-3 dark:border-slate-700">
+    <div className="min-w-0">
       {open ? (
         <form
           data-testid={`ohpp.pending.choice.form.${requestId}`}
@@ -179,7 +179,7 @@ export function SaveChoiceForm({
       ) : (
         <button
           type="button"
-          className={secondaryButton}
+          className="text-link min-h-11"
           data-testid={`ohpp.pending.choice.open.${requestId}`}
           onClick={() => setOpen(true)}
         >
@@ -258,7 +258,7 @@ export function SavedChoices() {
       className={`mt-6 scroll-mt-6 ${surface}`}
     >
       <h2 id="saved-choices-heading" className="text-xl font-semibold">Saved choices</h2>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Changes affect future questions only. Other active rules may still apply.</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">Choices apply to future questions in the specified service and category until you disable or remove them. Other active rules may still apply.</p>
       {rules.isPending && <p role="status" className="mt-2 text-sm text-gray-600 dark:text-slate-400">Loading choices…</p>}
       {rules.isError && (
         <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">

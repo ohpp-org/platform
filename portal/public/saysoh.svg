@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" role="img" aria-label="Saysoh">
+  <title>Saysoh</title>
+  <rect width="100" height="100" fill="#F8F7F2"/>
+  <g transform="translate(11 10.5) scale(.78)">
+  <circle cx="71" cy="23" r="16.5" fill="#FF5B30"/>
+  <path fill="#184BEB" d="M48 6C22 6 4 23 4 46C4 58 9 68 17 75L12 96L38 84C42 85 46 85.5 50 85.5C76 85.5 96 69 96 45H74C74 57.5 64 66 50 66C36 66 25 58 25 46C25 34.5 34 26 48 26Z"/>
+  </g>
+</svg>

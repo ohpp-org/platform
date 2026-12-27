@@ -40,6 +40,7 @@ export function Devices() {
 
   return (
     <div className="reading">
+      <p className="eyebrow">Where you answer</p>
       <h1 className="page-title" data-testid="ohpp.devices.heading">Devices</h1>
       <section className="panel space-y-3">
         <h2 className="text-xl font-semibold">{keys.length ? 'Answer on your enrolled device' : 'Answer eligible questions here'}</h2>
@@ -51,7 +52,7 @@ export function Devices() {
             <p className="notice">Before adding a phone, finish any browser replies. Once the app adds a device key, you can’t answer or assign questions in any browser on this account.</p>
           </>
         )}
-        <p className="muted text-sm">To add a phone, sign in to the OHPP app with this provider and finish device setup. Check for a registered key here.</p>
+        <p className="muted text-sm">To add a phone, sign in to a compatible app with this provider and finish device setup. Check for a registered key here. Signing out on the phone leaves its key active.</p>
       </section>
       {register.isSuccess && <p role="status" className="notice" data-testid="ohpp.devices.registered-toast">Browser record added. Your answering permissions haven’t changed.</p>}
       {revoke.isSuccess && <p role="status" className="notice">Device revoked. Check the remaining devices below.</p>}

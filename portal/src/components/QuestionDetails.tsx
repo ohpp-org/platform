@@ -5,10 +5,10 @@ export function focusOnMount(node: HTMLElement | null) {
   node?.focus()
 }
 
-export const surface = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-800'
-export const muted = 'text-sm leading-6 text-slate-600 dark:text-slate-300'
-export const primary = 'min-h-11 rounded-xl bg-[#184BEB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700'
-export const secondary = 'min-h-11 rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold hover:bg-slate-100 disabled:opacity-50 dark:border-slate-600 dark:hover:bg-slate-700'
+export const surface = 'panel'
+export const muted = 'muted text-[.938rem] leading-6'
+export const primary = 'primary'
+export const secondary = 'secondary'
 export const field = 'block w-full min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-base font-normal dark:border-slate-500 dark:bg-slate-900 dark:[color-scheme:dark]'
 export const link = 'font-semibold text-[#184BEB] underline underline-offset-4 dark:text-blue-300'
 

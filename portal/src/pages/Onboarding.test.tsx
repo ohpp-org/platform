@@ -1,6 +1,6 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
@@ -79,7 +79,7 @@ it.each(['login', 'register'])('resumes only the invitation after %s and waits f
   expect(review).toHaveTextContent(/claimed domain/i)
   expect(review).toHaveTextContent(/not verified/i)
   expect(review).toHaveTextContent(account.email)
-  expect(screen.getByText(window.location.host).previousElementSibling).toHaveTextContent(/^Portal$/)
+  expect(review).toHaveTextContent(window.location.host)
   expect(review).toHaveTextContent(/email stays private/i)
   expect(send).toHaveBeenCalledTimes(1)
   send.mockResolvedValueOnce(Response.json({ appId: 'repair.example' }))
@@ -249,6 +249,12 @@ it('explains cancellation by domain before disconnecting a service', async () =>
   await user.click(await find('apps.revoke.repair.example'))
   expect(screen.getByRole('dialog')).toHaveTextContent(/repair.example/)
   expect(screen.getByRole('dialog')).toHaveTextContent(/cancel/i)
+  const revoke = vi.spyOn(api, 'revokeApp').mockResolvedValue(undefined)
+  vi.mocked(api.getRegisteredApps).mockResolvedValue([])
+  await user.click(await find('confirm.confirm'))
+  expect(await screen.findByText(/repair.example disconnected/i)).toBeVisible()
+  expect(revoke).toHaveBeenCalledWith('service')
+  expect(screen.queryByTestId('ohpp.apps.card.repair.example')).toBeNull()
 })
 
 it('checks the current account instead of showing a previous account cached on the dashboard', async () => {
@@ -280,7 +286,9 @@ it('keeps an uncertain result private and avoids a second submission', async () 
   await user.click(await find('registerapp.confirm'))
   const error = await find('registerapp.error')
   expect(error).toHaveTextContent(/check connected services/i)
+  expect(error).toHaveTextContent('museum.example')
   expect(error).not.toHaveTextContent('internal details')
+  expect(router.state.location.hash).toBe('')
   expect(screen.queryByTestId('ohpp.registerapp.confirm')).toBeNull()
 })
 
@@ -333,4 +341,118 @@ it.each(['switch', 'refresh'])('binds an acknowledged choice to the displayed se
   await user.click(save)
   await find('session.changed')
   expect(writes).not.toHaveBeenCalled()
+})
+
+it('identifies the product, operator and open protocol separately on sign-in and About', async () => {
+  const user = open('/login', false)
+  await find('login.submit')
+  const about = await find('about.open')
+  const product = import.meta.env.VITE_PORTAL_BRAND === 'saysoh' ? 'Saysoh' : 'Portal'
+  expect(about).toHaveAccessibleName('About ' + product)
+  await user.click(about)
+  const dialog = screen.getByRole('dialog')
+  expect(dialog).toHaveTextContent('Open Human Participation Protocol')
+  expect(dialog).toHaveTextContent(window.location.host)
+  expect(dialog).toHaveTextContent(/compatible provider/i)
+  if (product === 'Portal') expect(document.body).not.toHaveTextContent('Saysoh')
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(about).toHaveFocus())
+})
+
+it.each([
+  ['', false], ['javascript:alert(1)', false], ['http://support.test', false],
+  ['https://jo:password@support.test/', false], ['https://support.test/account', true],
+] as const)('only offers a configured HTTPS recovery handoff (%s)', async (url, allowed) => {
+  vi.stubEnv('VITE_RECOVERY_URL', url)
+  try {
+    const user = open('/login#challenge=' + invitation('garden.example'), false)
+    await user.click(await find('auth.help'))
+    expect(screen.getByText(/never share your password/i)).toBeVisible()
+    const link = screen.queryByTestId('ohpp.auth.recover')
+    if (allowed) {
+      expect(link).toHaveAttribute('href', url)
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      expect(link).toHaveAttribute('referrerpolicy', 'no-referrer')
+    } else expect(link).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
+it('shows a forged familiar domain as unverified and shares nothing on refusal', async () => {
+  const user = open('/register-app#challenge=' + invitation('familiar.example'))
+  const review = await find('registerapp.preview')
+  expect(review).toHaveTextContent('familiar.example')
+  expect(review).toHaveTextContent(/not verified/i)
+  expect(review).toHaveTextContent(/access token/i)
+  expect(review.querySelector('img[src^="http"],iframe')).toBeNull()
+  await user.click(await find('registerapp.cancel'))
+  await find('registerapp.uri')
+  expect(send).not.toHaveBeenCalled()
+})
+
+it.each([202, 400, 503, 'mismatch', 'lost'] as const)(
+  'never treats an older registration as confirmation of an uncertain connection (%s)', async outcome => {
+    const existing = { id: 'old', appId: 'shop.example', appName: 'Shop', appIcon: 'https://remote.test/leak',
+      isActive: true, registeredAt: phone.registeredAt, revokedAt: null }
+    vi.mocked(api.getRegisteredApps).mockResolvedValue([existing])
+    const user = open('/register-app#challenge=' + invitation(existing.appId))
+    if (outcome === 'lost') send.mockRejectedValueOnce(new Error('timeout'))
+    else send.mockResolvedValueOnce(Response.json({ appId: outcome === 'mismatch' ? 'other.example' : existing.appId },
+      { status: typeof outcome === 'number' ? outcome : 200 }))
+    await user.click(await find('registerapp.confirm'))
+    expect(await find('registerapp.error')).toHaveTextContent(/check connected services/i)
+    expect(screen.queryByTestId('ohpp.registerapp.confirm')).toBeNull()
+    await user.click(await find('registerapp.check'))
+    const card = await find('apps.card.shop.example')
+    expect(card.querySelector('img')).toBeNull()
+    expect(await find('apps.reconcile')).toHaveTextContent(/earlier connection/i)
+    expect(screen.queryByTestId('ohpp.registerapp.success')).toBeNull()
+    expect(send).toHaveBeenCalledOnce()
+    expect(router.state.location.hash).toBe('')
+  },
+)
+
+it('discards a late connection reply when another invitation replaces it', async () => {
+  let finish!: (response: Response) => void
+  send.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve }))
+  const user = open('/register-app#challenge=' + invitation('first.example'))
+  await user.dblClick(await find('registerapp.confirm'))
+  expect(send).toHaveBeenCalledOnce()
+  const hash = 'challenge=' + invitation('second.example')
+  await act(async () => { await router.navigate({ to: '/register-app', hash }) })
+  expect(await find('registerapp.preview')).toHaveTextContent('second.example')
+  await act(async () => finish(Response.json({ appId: 'first.example' })))
+  expect(router.state.location.hash).toBe(hash)
+  expect(await find('registerapp.preview')).toHaveTextContent('second.example')
+  expect(screen.queryByTestId('ohpp.registerapp.success')).toBeNull()
+})
+
+it('never shows an earlier success for a later expired invitation', async () => {
+  const user = open('/register-app#challenge=' + invitation('repair.example'))
+  send.mockResolvedValueOnce(Response.json({ appId: 'repair.example' }))
+  await user.click(await find('registerapp.confirm'))
+  await find('registerapp.success')
+  await act(async () => { await router.navigate({
+    to: '/register-app', hash: 'challenge=' + invitation('repair.example', 0),
+  }) })
+  expect(await find('registerapp.error')).toHaveTextContent(/expired/i)
+  expect(screen.queryByTestId('ohpp.registerapp.success')).toBeNull()
+})
+
+it('withholds an unconfirmed services list when reconciliation is offline', async () => {
+  const user = open('/register-app#challenge=' + invitation('garden.example'))
+  send.mockRejectedValueOnce(new Error('lost acknowledgement'))
+  await user.click(await find('registerapp.confirm'))
+  const check = await find('registerapp.check')
+  vi.mocked(api.getRegisteredApps).mockRejectedValue(new Error('offline'))
+  onlineManager.setOnline(false)
+  try {
+    await user.click(check)
+    expect(await find('errorstate.message')).toHaveTextContent(/load your services/i)
+    expect(screen.queryByText('No services connected')).toBeNull()
+  } finally {
+    onlineManager.setOnline(true)
+  }
 })

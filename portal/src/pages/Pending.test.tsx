@@ -762,18 +762,69 @@ describe('Review and recovery', () => {
     expect(screen.queryByText('Choose one')).toBeNull()
   })
 
-  it('resets a reviewed answer if a poll changes its meaning under the same key', async () => {
-    let request = selectRequest()
-    stubFetch(() => [request])
+  it.each([
+    ['select', ''], ['multiselect', ''], ['text', 'draft'], ['number', '2.5'], ['date', '2028-12-01'],
+    ['datetime', '2028-12-01T12:00'], ['signature', ''],
+  ])('requires a valid %s and invalidates review when the question changes', async (type, value) => {
+    let request = selectRequest({ type })
+    const submitted = stubFetch(() => [request])
     const query = new QueryClient()
     renderPending(query)
-    fireEvent.click(await screen.findByText('Custom option'))
+    const button = await screen.findByText('Review answer')
+    if (type !== 'signature') expect(button).toBeDisabled()
+    if (value) {
+      const input = screen.getByTestId('ohpp.pending.input.field')
+      fireEvent.change(input, { target: { value: type === 'text' ? '   ' : 'invalid' } })
+      expect(button).toBeDisabled()
+      fireEvent.change(input, { target: { value } })
+    } else if (type !== 'signature') {
+      fireEvent.click(screen.getByText('Custom option'))
+    }
+    expect(screen.queryByText(/decline/i)).toBeNull()
     review()
-    request = selectRequest({ options: [{ key: 'custom-key', label: 'Changed option' }] })
+    expect(screen.getByText('Review your answer')).toBeVisible()
+    const choice = type === 'select' || type === 'multiselect'
+    request = selectRequest(choice
+      ? { type, options: [{ key: 'custom-key', label: 'Changed option' }] }
+      : { type, actionSummary: 'Another question' })
     await act(async () => { await query.invalidateQueries({ queryKey: ['web-approvals-pending'] }) })
-    expect(await screen.findByText('Changed option')).toBeVisible()
-    expect(screen.queryByTestId('ohpp.pending.select.submit')).toBeNull()
-    expect(screen.getByTestId('ohpp.pending.review')).toBeDisabled()
+    await screen.findByText(choice ? 'Changed option' : 'Another question')
+    expect(screen.queryByText('Review your answer')).toBeNull()
+    if (type !== 'signature') expect(screen.getByText('Review answer')).toBeDisabled()
+    expect(submitted).toEqual([])
+  })
+
+  it('removes the reviewed draft and delegation form on enrolment, then starts fresh after revocation', async () => {
+    let enrolled = false
+    const submitted = stubFetch(() => enrolled ? new Response(null, { status: 403 }) : [
+      selectRequest({ id: 'draft', type: 'text' }), selectRequest(),
+    ])
+    const query = new QueryClient()
+    renderPending(query)
+    fireEvent.change(await screen.findByTestId('ohpp.pending.input.field'), { target: { value: 'private draft' } })
+    fireEvent.click(within(screen.getByTestId('ohpp.pending.card.draft')).getByText('Review answer'))
+    fireEvent.click(screen.getByTestId('ohpp.pending.delegate.open.select-request'))
+    await screen.findByLabelText("Delegate's Resolver user ID")
+    enrolled = true
+    await act(async () => { await query.invalidateQueries({ queryKey: ['web-approvals-pending'] }) })
+    await screen.findByTestId('ohpp.pending.disabled-notice')
+    expect(document.body).not.toHaveTextContent('private draft')
+    expect(screen.queryByLabelText("Delegate's Resolver user ID")).toBeNull()
+    enrolled = false
+    fireEvent.click(screen.getByText('Check again'))
+    expect(await screen.findByTestId('ohpp.pending.input.field')).toHaveValue('')
+    expect(screen.queryByTestId('ohpp.pending.input.submit')).toBeNull()
+    expect(submitted).toEqual([])
+  })
+
+  it('clears an unauthorised question without claiming that a phone is enrolled', async () => {
+    stubFetch(() => [selectRequest()], true, async () => new Response(null, { status: 401 }))
+    renderPending()
+    fireEvent.click(await screen.findByText('Custom option'))
+    sendChoice()
+    expect(await screen.findByText('Sign in again')).toBeVisible()
+    expect(screen.queryByText('Choose one')).toBeNull()
+    expect(screen.queryByTestId('ohpp.pending.disabled-notice')).toBeNull()
   })
 
   it('stops local actions when the deadline passes', async () => {
