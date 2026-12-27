@@ -15,6 +15,7 @@ enum AuthState {
   setup,
   activating,
   repair,
+  confirmReturn,
   authenticated,
 }
 
@@ -65,18 +66,24 @@ class AuthNotifier extends StateNotifier<AuthData> {
     required String userId,
     required String email,
     required String accessToken,
+    bool confirmReturn = false,
   }) {
     if (state.state == AuthState.signingOut ||
         state.state == AuthState.signOutFailed) {
       return;
     }
     state = AuthData(
-      state: _resume == null ? AuthState.setup : AuthState.checking,
+      state:
+          confirmReturn
+              ? AuthState.confirmReturn
+              : _resume == null
+              ? AuthState.setup
+              : AuthState.checking,
       userId: userId,
       email: email,
       accessToken: accessToken,
     );
-    if (_resume != null) unawaited(_check(state));
+    if (!confirmReturn && _resume != null) unawaited(_check(state));
   }
 
   Future<void> retryCheck() async {
@@ -109,6 +116,11 @@ class AuthNotifier extends StateNotifier<AuthData> {
   }
 
   Future<void> activate() async {
+    if (state.state == AuthState.confirmReturn) {
+      state = state.copyWith(state: AuthState.checking);
+      await _check(state);
+      return;
+    }
     if (!const {
       AuthState.setup,
       AuthState.repair,
@@ -171,6 +183,7 @@ class AuthNotifier extends StateNotifier<AuthData> {
     state = state.copyWith(accessToken: newToken);
   }
 
+  bool get readyToChoose => mounted && state.state == AuthState.unauthenticated;
   bool get isAuthenticated => state.state == AuthState.authenticated;
 }
 
@@ -183,3 +196,5 @@ const providerUrl = String.fromEnvironment(
   defaultValue: 'http://localhost:5050',
 );
 String get providerOrigin => Uri.parse(providerUrl).origin;
+
+final activeProviderOrigin = Provider<String>((ref) => providerOrigin);

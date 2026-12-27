@@ -11,6 +11,7 @@ class PhoneSetup extends ConsumerWidget {
     final session = ref.watch(authProvider);
     final actions = ref.read(authProvider.notifier);
     final busy = session.state == AuthState.activating;
+    final returning = session.state == AuthState.confirmReturn;
     final repair = session.state == AuthState.repair;
     final theme = Theme.of(context);
     final phone = theme.platform == TargetPlatform.iOS ? 'iPhone' : 'phone';
@@ -18,6 +19,7 @@ class PhoneSetup extends ConsumerWidget {
     final activationFailed = session.state == AuthState.activationFailed;
     final failed = activationFailed || session.state == AuthState.checkFailed;
     final reason = switch (session.state) {
+      AuthState.confirmReturn => 'Reconnect this $phone?',
       AuthState.revoked => 'Access for this $phone was revoked.',
       AuthState.changed =>
         'The signing key for this $phone is missing or has changed.',
@@ -50,7 +52,7 @@ class PhoneSetup extends ConsumerWidget {
                     ),
                   ] else ...[
                     Text(
-                      'Signed in as ${session.email ?? ''} · $providerLabel',
+                      'Signed in as ${session.email ?? ''} · ${providerLabel(context)}',
                     ),
                     const SizedBox(height: 12),
                     if (checking || failed) ...[
@@ -104,6 +106,10 @@ class PhoneSetup extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 18),
+                      if (returning)
+                        const Text(
+                          'Your provider will check this installation and its public key against your account. An exact match renews access. You can cancel before sharing them.',
+                        ),
                       if (repair)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
@@ -118,6 +124,8 @@ class PhoneSetup extends ConsumerWidget {
                         child: Text(
                           busy
                               ? 'Setting up…'
+                              : returning
+                              ? 'Reconnect'
                               : repair
                               ? 'Retry setup'
                               : reason != null

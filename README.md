@@ -12,6 +12,8 @@ Run a participation service, manage your account in the browser and answer quest
 
 The [OHPP specification](https://github.com/ohpp-org/protocol/tree/main/docs/04-specification) defines the Requester–Resolver exchange. Account access, device enrolment and delivery to this client belong to the reference provider. You can implement a different provider or client.
 
+The [mobile app](client-app/README.md#change-provider) can select a compatible HTTPS provider before sign-in. Each provider hosts its own Portal and keeps its own accounts, connections, rules, devices and records. A client needs that provider’s account, enrolment and delivery APIs. The public OHPP interface alone does not establish client compatibility.
+
 ## Build locally
 
 Use Git, Python 3.12+, Make and the .NET 8 SDK. From this checkout, choose a new directory outside the repository with no symbolic links in its path.
@@ -41,7 +43,13 @@ These optional values are public. Pass them as environment variables when runnin
 | --- | --- |
 | `VITE_PORTAL_BRAND` | Only `saysoh` selects the Saysoh name, artwork and icon. |
 | `VITE_PROVIDER_NAME` | Operator’s public name. Defaults to the Portal host. The requester’s domain appears separately. |
-| `VITE_RECOVERY_URL` | Trusted HTTPS page for the provider’s own recovery process. Portal opens it without sending a referrer or adding account or invitation data. With no valid URL, people see instructions for contacting the provider. |
+| `VITE_RECOVERY_URL` | Optional public HTTPS support page for providers without email recovery. Portal opens it without sending a referrer or adding account or invitation data. With no valid URL, people see instructions for contacting the provider. |
+
+### Account sessions
+
+[Hosted operators](resolver/README.md#hosted-operators) use Keycloak to email a short-lived link for **Create account** and **Forgot password**. Complete the action at the issuer, then sign in again at the provider. If an email does not arrive, retry through **Forgot password** or contact the operator. Local providers without email setup retain password registration.
+
+Portal keeps tokens in the current tab’s memory. Refreshing a token can continue an open session. **Reloading the page or opening another tab requires sign-in.** Signing in elsewhere in the same browser ends the prior tab’s session. Reopen an interrupted invitation and review it before connecting. Signing out clears the local view immediately and asks the provider to end the session. If it cannot confirm, check active sessions with the provider.
 
 ## What gets built
 

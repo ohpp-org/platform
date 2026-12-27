@@ -13,6 +13,7 @@ namespace OHPP.Presentation.Api.Controllers;
 /// TokenDiscriminationMiddleware.AnonymousPaths).
 /// </summary>
 [ApiController]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
@@ -23,14 +24,42 @@ public sealed class AuthController : ControllerBase
         _broker = broker;
     }
 
-    /// <summary>Create a new account and return tokens (immediately signed in).</summary>
+    /// <summary>Report whether the mailbox owner must set a password via email.</summary>
+    [HttpGet("options", Name = "AuthOptions")]
+    [ProducesResponseType(typeof(AuthOptions), StatusCodes.Status200OK)]
+    public IActionResult Options() => Ok(new AuthOptions(_broker.UsesEmailSetup));
+
+    /// <summary>Request an expiring email. Never reveal account membership.</summary>
+    [HttpPost("recover", Name = "Recover")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public Task<IActionResult> Recover([FromBody] RecoverBody body, CancellationToken ct)
+        => SendEmail(body.Email, false, ct);
+
+    private async Task<IActionResult> SendEmail(string email, bool create, CancellationToken ct)
+    {
+        if (EmailCredentials.ValidateEmail(email) != null) return BadRequest();
+        if (!_broker.UsesEmailSetup) return StatusCode(503);
+        return await _broker.SendSetupAsync(email, create, ct) ? Accepted() : StatusCode(503);
+    }
+
+    /// <summary>End the provider session that owns this refresh token.</summary>
+    [HttpPost("logout", Name = "Logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> Logout([FromBody] RefreshBody body, CancellationToken ct)
+        => await _broker.LogoutAsync(body.RefreshToken, ct) ? NoContent() : StatusCode(503);
+
+    /// <summary>Request email setup, or sign in immediately in a development realm.</summary>
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
     [HttpPost("register", Name = "Register")]
     [ProducesResponseType(typeof(AuthResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register([FromBody] RegisterBody body, CancellationToken ct)
     {
-        var request = new RegisterRequest(body.Email, body.Password);
+        if (_broker.UsesEmailSetup) return await SendEmail(body.Email, true, ct);
+        var request = new RegisterRequest(body.Email, body.Password ?? "");
         if (request.Validate() is { } error)
             return Map(error);
 
@@ -83,7 +112,12 @@ public sealed class AuthController : ControllerBase
 
 /// <summary>Registration request body (from the client).</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record RegisterBody(string Email, string Password);
+public sealed record RegisterBody(string Email, string? Password);
+
+public sealed record AuthOptions(bool EmailSetup);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record RecoverBody(string Email);
 
 /// <summary>Sign-in request body.</summary>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]

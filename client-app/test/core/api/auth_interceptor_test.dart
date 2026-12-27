@@ -8,6 +8,47 @@ import 'package:ohpp_client/core/api/auth_interceptor.dart';
 import '../../support/in_memory_secure_storage.dart';
 
 void main() {
+  test(
+    'refresh never follows redirects or replaces the signed-in account',
+    () async {
+      final storage = inMemorySecureStorage();
+      await storage.write(
+        key: 'token_expires_at',
+        value: '2000-01-01T00:00:00Z',
+      );
+      await storage.write(key: 'refresh_token', value: 'old');
+      final transport = Dio();
+      bool? redirected;
+      transport.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            redirected = o.followRedirects;
+            h.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: o,
+                statusCode: 200,
+                data: {
+                  'accessToken': 'wrong',
+                  'userId': 'other',
+                  'refreshToken': 'bad',
+                },
+              ),
+            );
+          },
+        ),
+      );
+      final auth = AuthInterceptor(
+        storage: storage,
+        refreshUrl: '/refresh',
+        transport: transport,
+        onSessionExpired: () {},
+      );
+      auth.startSession(subject: 'subject');
+      expect(await auth.validToken(), isNull);
+      expect(redirected, isFalse);
+      expect(await storage.read(key: 'refresh_token'), 'old');
+    },
+  );
   group('AuthInterceptor', () {
     for (final success in [true, false]) {
       test(

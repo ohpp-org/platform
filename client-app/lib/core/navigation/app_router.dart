@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ohpp_client/core/auth/test_mode.dart';
@@ -44,9 +45,7 @@ abstract class AppRoutes {
   static const ruleCreate = '/settings/rules/new';
 }
 
-/// Navigation shell key for maintaining shell state across tab switches.
-final _shellNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'shell');
-final _rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
+final startAtLogin = Provider<bool>((ref) => false);
 
 /// Listenable that notifies GoRouter when auth state changes.
 class _AuthChangeNotifier extends ChangeNotifier {
@@ -57,11 +56,14 @@ class _AuthChangeNotifier extends ChangeNotifier {
 
 /// GoRouter provider, refreshes redirect on auth state changes.
 final routerProvider = Provider<GoRouter>((ref) {
+  final shell = GlobalKey<NavigatorState>(debugLabel: 'shell');
+  final root = GlobalKey<NavigatorState>(debugLabel: 'root');
   final authChangeNotifier = _AuthChangeNotifier(ref);
 
   return GoRouter(
-    navigatorKey: _rootNavigatorKey,
-    initialLocation: AppRoutes.onboarding,
+    navigatorKey: root,
+    initialLocation:
+        ref.read(startAtLogin) ? AppRoutes.login : AppRoutes.onboarding,
     overridePlatformDefaultLocation: true,
     debugLogDiagnostics: false,
     refreshListenable: authChangeNotifier,
@@ -106,7 +108,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // --- Authenticated routes (shell with bottom nav) ---
       ShellRoute(
-        navigatorKey: _shellNavigatorKey,
+        navigatorKey: shell,
         builder: (context, state, child) {
           final index = _indexFromLocation(state.matchedLocation);
           return MainShell(currentIndex: index, child: child);
@@ -251,7 +253,7 @@ class _ProfilePage extends ConsumerWidget {
           data?.user ??
           {
             'email': ref.watch(authProvider).email,
-            'resolverUrl': providerOrigin,
+            'resolverUrl': Operator.of(context)?.origin ?? providerOrigin,
           },
       devices: data?.devices ?? const [],
       loading: profile.isLoading,

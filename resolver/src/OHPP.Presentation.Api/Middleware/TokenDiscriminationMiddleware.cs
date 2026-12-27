@@ -17,12 +17,6 @@ public sealed class TokenDiscriminationMiddleware
         "/health/ready",
         "/.well-known/ohpp/metadata",
         "/.well-known/ohpp/keys",
-        // Account creation + sign-in happen BEFORE the caller holds any token, so
-        // these must be reachable anonymously. They are the app's only auth
-        // surface; the identity provider stays hidden behind them.
-        "/api/auth/register",
-        "/api/auth/login",
-        "/api/auth/refresh"
     };
 
     public TokenDiscriminationMiddleware(RequestDelegate next)
@@ -34,7 +28,7 @@ public sealed class TokenDiscriminationMiddleware
     {
         var path = context.Request.Path.Value ?? string.Empty;
 
-        if (AnonymousPaths.Contains(path))
+        if (AnonymousPaths.Contains(path) || context.Request.Path.StartsWithSegments("/api/auth"))
         {
             await _next(context);
             return;

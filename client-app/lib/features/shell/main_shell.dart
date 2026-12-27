@@ -20,6 +20,16 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   @override
+  void didUpdateWidget(MainShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.currentIndex == widget.currentIndex) return;
+    // A receipt action belongs to the source route and its mounted reviewer.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ScaffoldMessenger.of(context).clearSnackBars();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final pendingState = ref.watch(pendingProvider);
     final queueBadge = pendingState.offlineQueueCount;

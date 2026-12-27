@@ -32,7 +32,7 @@ final userProfileProvider = FutureProvider<UserProfile?>((ref) async {
     userId: auth.userId ?? '',
     displayName: auth.email ?? '',
     email: auth.email,
-    resolverBaseUrl: providerOrigin,
+    resolverBaseUrl: ref.watch(activeProviderOrigin),
   );
 });
 

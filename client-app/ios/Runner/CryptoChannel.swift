@@ -6,7 +6,6 @@ import UIKit
 /// Platform channel handler for cryptographic operations using iOS Secure Enclave.
 class CryptoChannel {
     private static let channelName = "dev.ohpp/crypto"
-    private static let keyTag = "dev.ohpp.client.signing".data(using: .utf8)!
 
     private let channel: FlutterMethodChannel
 
@@ -26,6 +25,31 @@ class CryptoChannel {
     }
 
     private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let value = (call.arguments as? [String: Any])?["scope"]
+        var name = "dev.ohpp.client.signing"
+        if let value {
+            guard let scope = value as? String, scope.utf8.count == 64,
+                  scope.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+                result(FlutterError(code: "INVALID_ARGS", message: "Invalid signing scope", details: nil))
+                return
+            }
+            name += "." + scope
+        }
+        KeyOperation(name: name).handle(call, result: result)
+    }
+}
+
+// Capture the key tag for the whole operation, including an asynchronous
+// Face ID prompt. A later call cannot change which key this prompt uses.
+private final class KeyOperation {
+    private let keyRef: String
+    private let keyTag: Data
+    init(name: String) {
+        keyRef = name
+        keyTag = Data(name.utf8)
+    }
+
+    func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
         case "existingPublicKey":
             do {
@@ -69,7 +93,7 @@ class CryptoChannel {
         if let existingKey {
             result([
                 "publicKey": existingKey,
-                "keyRef": "dev.ohpp.client.signing",
+                "keyRef": keyRef,
                 "storageLevel": "secureEnclave"
             ])
             return
@@ -97,7 +121,7 @@ class CryptoChannel {
             kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
             kSecPrivateKeyAttrs as String: [
                 kSecAttrIsPermanent as String: true,
-                kSecAttrApplicationTag as String: CryptoChannel.keyTag,
+                kSecAttrApplicationTag as String: keyTag,
                 kSecAttrAccessControl as String: accessControl
             ] as [String: Any]
         ]
@@ -133,10 +157,10 @@ class CryptoChannel {
         // SecKeyCopyExternalRepresentation returns the raw uncompressed EC point
         // (0x04 || X || Y). The resolver verifies with .NET ECDsa.ImportFromPem,
         // so wrap it into a SubjectPublicKeyInfo DER and PEM-encode it.
-        let pem = CryptoChannel.spkiPem(fromRawEcPoint: publicKeyData)
+        let pem = KeyOperation.spkiPem(fromRawEcPoint: publicKeyData)
         result([
             "publicKey": pem,
-            "keyRef": "dev.ohpp.client.signing",
+            "keyRef": keyRef,
             "storageLevel": "secureEnclave"
         ])
     }
@@ -217,11 +241,11 @@ class CryptoChannel {
         // DER-encoded ECDSA signature (SEQUENCE { INTEGER r, INTEGER s }). The
         // resolver's .NET ECDsa.VerifyData expects the IEEE-P1363 fixed-width
         // r||s form (32 bytes each for P-256), base64url. Convert.
-        guard let raw = CryptoChannel.derToRawRS(signature, componentLength: 32) else {
+        guard let raw = KeyOperation.derToRawRS(signature, componentLength: 32) else {
             result(FlutterError(code: "SIGNING_FAILED", message: "Could not convert signature", details: nil))
             return
         }
-        result(["signature": CryptoChannel.base64Url(raw)])
+        result(["signature": KeyOperation.base64Url(raw)])
     }
 
     // MARK: - Storage Level
@@ -239,7 +263,7 @@ class CryptoChannel {
     private func deleteKey(result: @escaping FlutterResult) {
         let query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: CryptoChannel.keyTag,
+            kSecAttrApplicationTag as String: keyTag,
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom
         ]
 
@@ -262,7 +286,7 @@ class CryptoChannel {
             throw LookupError.unavailable
         }
 
-        return CryptoChannel.spkiPem(fromRawEcPoint: publicKeyData)
+        return KeyOperation.spkiPem(fromRawEcPoint: publicKeyData)
     }
 
     private func getPrivateKey(faceIdContext: LAContext? = nil) -> SecKey? {
@@ -272,7 +296,7 @@ class CryptoChannel {
     private func lookupPrivateKey(faceIdContext: LAContext? = nil, readOnly: Bool = false) throws -> SecKey? {
         var query: [String: Any] = [
             kSecClass as String: kSecClassKey,
-            kSecAttrApplicationTag as String: CryptoChannel.keyTag,
+            kSecAttrApplicationTag as String: keyTag,
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecReturnRef as String: true
         ]

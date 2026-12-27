@@ -29,7 +29,8 @@ beforeEach(() => {
   summary.mockReset().mockImplementation(() => Promise.resolve(Response.json(account)))
   vi.stubGlobal('fetch', (request: Request | string, init?: RequestInit) =>
     request instanceof Request && new URL(request.url).pathname === '/api/users/me/summary'
-      ? summary(request) : send(request, init))
+      ? summary(request) : request instanceof Request && request.url.endsWith('/api/auth/options')
+        ? Promise.resolve(Response.json({ emailSetup: false })) : send(request, init))
   vi.spyOn(api, 'createUser').mockResolvedValue(undefined)
   vi.spyOn(api, 'getUserSummary').mockResolvedValue(account)
   vi.spyOn(api, 'getDevices').mockResolvedValue([])
@@ -195,14 +196,14 @@ it.each(['sign-out', 'switch', 'unchanged'])('binds confirmation to the review d
   let finish!: (response: Response) => void
   send.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve }))
   await user.click(confirm)
-  expect(send.mock.calls[0][0]).toMatch(/openid-connect\/token$/)
+  expect(send.mock.calls[0][0].url).toBe(window.location.origin + '/api/auth/refresh')
   if (change === 'sign-out') clearTokens()
   if (change === 'switch') setTokens(token('other'), token('other'))
   const access = getAccessToken()
   const refresh = getRefreshToken()
   const renewed = token()
   send.mockResolvedValueOnce(Response.json({ appId: 'garden.example' }))
-  finish(Response.json({ access_token: renewed, refresh_token: token() }))
+  finish(Response.json({ userId: subject, accessToken: renewed, refreshToken: token() }))
   if (change === 'unchanged') {
     await find('registerapp.success')
     expect(send.mock.calls[1][0].headers.get('Authorization')).toBe('Bearer ' + renewed)
@@ -327,7 +328,7 @@ it.each(['switch', 'refresh'])('binds an acknowledged choice to the displayed se
   expect(save).toBeEnabled()
   if (change === 'refresh') {
     const renewed = token(subject, 7200)
-    send.mockResolvedValueOnce(Response.json({ access_token: renewed, refresh_token: token() }))
+    send.mockResolvedValueOnce(Response.json({ userId: subject, accessToken: renewed, refreshToken: token() }))
     await refreshAccessToken()
     fireEvent(window, new StorageEvent('storage'))
     await user.click(save)
@@ -455,4 +456,18 @@ it('withholds an unconfirmed services list when reconciliation is offline', asyn
   } finally {
     onlineManager.setOnline(true)
   }
+})
+
+it.each([true, false])('a delayed sign-in cannot replace a later browser session after logout=%s', async logout => {
+  const user = open('/login', false)
+  await user.type(await find('login.email'), account.email)
+  await user.type(await find('login.password'), 'secret')
+  let finish!: (value: Response) => void
+  send.mockReturnValueOnce(new Promise<Response>(resolve => { finish = resolve }))
+  await user.click(await find('login.submit'))
+  setTokens(token('other'), token('other'))
+  if (logout) clearTokens()
+  await act(async () => finish(Response.json({ userId: subject, accessToken: token(), refreshToken: token() })))
+  await waitFor(() => expect(screen.getByTestId('ohpp.login.submit')).toBeEnabled())
+  expect(sessionSubject()).toBe(logout ? null : 'other')
 })

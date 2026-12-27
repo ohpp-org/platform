@@ -20,7 +20,8 @@ ENV VITE_OTEL_DEBUG=$VITE_OTEL_DEBUG
 COPY package.json package-lock.json* ./
 RUN npm install
 COPY . .
-RUN npx tsc && npx vite build
+# The opt-in World harness is always a separate local development artifact.
+RUN npx tsc && if [ "$VITE_ENABLE_PROTOCOL_LAB" = true ]; then npx vite build --mode local-lab; else npx vite build; fi
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html

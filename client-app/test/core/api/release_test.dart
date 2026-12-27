@@ -1,0 +1,50 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import '../../../tool/release.dart';
+
+void main() {
+  const valid = [
+    'RESOLVER_URL=https://participate.operator.org',
+    'APP_BRAND=saysoh',
+    'FLUTTER_VERSION=3.47.0',
+  ];
+  String encoded(List<String> flags) =>
+      flags.map((flag) => base64Encode(utf8.encode(flag))).join(',');
+  test(
+    'production accepts a public operator and excludes development settings',
+    () {
+      expect(validRelease(encoded(valid)), isTrue);
+      expect(
+        validRelease(encoded(['RESOLVER_URL=https://operator.org'])),
+        isTrue,
+      );
+      for (final flag in [
+        'DEV_ROOT_CA_PEM=certificate',
+        'RESOLVER_CERT_PIN=unverified',
+        'OHPP_STRICT_REVIEW=true',
+        'OHPP_ANTI_AGENT_MODE=test',
+        'BIOMETRIC_AUTO_APPROVE=true',
+        'SAMPLE_ACCOUNT=test',
+        'ANALYTICS_KEY=dev',
+        'CRASH_DSN=dev',
+        'OTEL_ENDPOINT=http://localhost',
+        'LEGACY_PROVIDER_ORIGIN=https://localhost',
+      ]) {
+        expect(validRelease(encoded([...valid, flag])), isFalse, reason: flag);
+      }
+      for (final value in [
+        '',
+        'http://app.org',
+        'https://localhost',
+        'https://lab.test',
+        'https://provider.example',
+      ]) {
+        expect(
+          validRelease(encoded(['RESOLVER_URL=$value'])),
+          isFalse,
+          reason: value,
+        );
+      }
+    },
+  );
+}

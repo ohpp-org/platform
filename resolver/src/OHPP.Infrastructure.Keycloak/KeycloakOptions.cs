@@ -18,6 +18,10 @@ public sealed class KeycloakOptions
     /// </summary>
     public bool ValidateAudience { get; set; } = false;
 
+    public string? AdminClientSecret { get; set; }
+    public bool RequireVerifiedEmail { get; set; }
+    public int ActionLifetimeSeconds { get; set; } = 900;
+
     // --- Broker (account creation + token issuance) --------------------------
     // Only the broker needs these; token VALIDATION uses Authority alone. The
     // client never sees any of this — it reaches the Resolver's /api/auth, which

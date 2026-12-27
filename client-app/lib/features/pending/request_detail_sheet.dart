@@ -412,7 +412,7 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                             ),
                             const SizedBox(height: 8),
                             Text('To · ${request.appId}'),
-                            Text('Provider · $providerLabel'),
+                            Text('Provider · ${providerLabel(context)}'),
                           ],
                         ),
                       ),

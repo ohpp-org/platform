@@ -6,6 +6,106 @@
     "version": "v1"
   },
   "paths": {
+    "/api/auth/options": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "AuthOptions",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthOptions"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthOptions"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/recover": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "Recover",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverBody"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoverBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "Logout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshBody"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
     "/api/auth/register": {
       "post": {
         "tags": [
@@ -32,6 +132,9 @@
           }
         },
         "responses": {
+          "202": {
+            "description": "Accepted"
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -121,6 +224,26 @@
           }
         },
         "responses": {
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "200": {
             "description": "OK",
             "content": {
@@ -548,7 +671,7 @@
     "/.well-known/ohpp/metadata": {
       "get": {
         "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+          "OHPP.Presentation.Api"
         ],
         "operationId": "GetResolverMetadata",
         "responses": {
@@ -561,7 +684,7 @@
     "/.well-known/ohpp/keys": {
       "get": {
         "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+          "OHPP.Presentation.Api"
         ],
         "operationId": "GetResolverKeys",
         "responses": {
@@ -574,7 +697,7 @@
     "/api/participate": {
       "post": {
         "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+          "OHPP.Presentation.Api"
         ],
         "operationId": "SubmitParticipationRequest",
         "responses": {
@@ -587,7 +710,7 @@
     "/api/participate/{requestId}/status": {
       "get": {
         "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+          "OHPP.Presentation.Api"
         ],
         "operationId": "GetParticipationRequestStatus",
         "parameters": [
@@ -611,7 +734,7 @@
     "/api/participate/{requestId}/cancel": {
       "post": {
         "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+          "OHPP.Presentation.Api"
         ],
         "operationId": "CancelParticipationRequest",
         "parameters": [
@@ -624,18 +747,6 @@
               "format": "uuid"
             }
           }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
-    "/api/diagnostics/throw": {
-      "get": {
-        "tags": [
-          "OHPP.Presentation.Api, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
         ],
         "responses": {
           "200": {
@@ -1561,6 +1672,15 @@
   },
   "components": {
     "schemas": {
+      "AuthOptions": {
+        "type": "object",
+        "properties": {
+          "emailSetup": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthResponse": {
         "type": "object",
         "properties": {
@@ -1736,6 +1856,17 @@
           "receivedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "transactionId": {
+            "type": "string",
+            "nullable": true
+          },
+          "transactionLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "requiresDevice": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -1974,6 +2105,16 @@
         "type": "object",
         "properties": {
           "challengePayload": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecoverBody": {
+        "type": "object",
+        "properties": {
+          "email": {
             "type": "string",
             "nullable": true
           }

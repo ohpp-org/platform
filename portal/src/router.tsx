@@ -20,7 +20,7 @@ import { Pending } from './pages/Pending'
 import { RegisterApp } from './pages/RegisterApp'
 import { ProtocolLab } from './pages/ProtocolLab'
 import { api, bindViewSession } from './api/client'
-import { hasValidSession, clearTokens, sessionId, sessionSubject, startTokenRefreshTimer } from './auth/token'
+import { hasValidSession, signOut, sessionId, sessionSubject, startTokenRefreshTimer } from './auth/token'
 import { Footer, Logo, product, PublicPage } from './components/Brand'
 import { ThemeToggle } from './components/ThemeToggle'
 
@@ -35,6 +35,7 @@ function AuthenticatedLayout() {
 
   const cache = useQueryClient()
   const [session] = useState(() => ({ id: sessionId(), subject: sessionSubject() }))
+  const [ending, setEnding] = useState(false)
   const [changed, setChanged] = useState(false)
   const invitation = useLocation({ select: location =>
     location.pathname === '/register-app' ? invitationHash(location.hash) : '' })
@@ -52,7 +53,12 @@ function AuthenticatedLayout() {
       cache.clear()
       return false
     }
+    function end() {
+      setEnding(true)
+      check()
+    }
     const unbind = bindViewSession(check)
+    window.addEventListener('ohpp-signout', end)
     window.addEventListener('storage', check)
     window.addEventListener('pageshow', check)
     check()
@@ -60,11 +66,13 @@ function AuthenticatedLayout() {
       active = false
       stopRefresh()
       unbind()
+      window.removeEventListener('ohpp-signout', end)
       window.removeEventListener('storage', check)
       window.removeEventListener('pageshow', check)
     }
   }, [cache, session])
 
+  if (ending) return <PublicPage><p role="status">Signing out…</p></PublicPage>
   if (changed) return (
     <PublicPage>
       <section className="reading">
@@ -120,7 +128,7 @@ function AuthenticatedLayout() {
               </Link>
             ))}
             <button className="nav-item text-left" data-testid="ohpp.nav.logout"
-              onClick={() => { clearTokens(); window.location.replace('/login') }}>
+              onClick={() => void signOut()}>
               Sign out
             </button>
           </div>
@@ -161,7 +169,7 @@ const devicesRoute = createRoute({ getParentRoute: () => authenticatedLayout, pa
 const appsRoute = createRoute({ getParentRoute: () => authenticatedLayout, path: '/apps', component: Apps })
 const registerAppRoute = createRoute({ getParentRoute: () => authenticatedLayout, path: '/register-app', component: RegisterApp })
 const settingsRoute = createRoute({ getParentRoute: () => authenticatedLayout, path: '/settings', component: Settings })
-const protocolLabRoute = createRoute({ getParentRoute: () => authenticatedLayout, path: '/protocol-lab', component: ProtocolLab })
+
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
@@ -174,7 +182,7 @@ const routeTree = rootRoute.addChildren([
     appsRoute,
     registerAppRoute,
     settingsRoute,
-    ...(protocolLabEnabled ? [protocolLabRoute] : []),
+    ...(protocolLabEnabled ? [createRoute({ getParentRoute: () => authenticatedLayout, path: '/protocol-lab', component: ProtocolLab })] : []),
   ]),
 ])
 

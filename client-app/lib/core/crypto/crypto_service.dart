@@ -14,7 +14,8 @@ class CryptoException implements Exception {
 /// Exception thrown when user cancels biometric during key access.
 class BiometricCancelledException implements Exception {
   @override
-  String toString() => 'BiometricCancelledException: User cancelled biometric authentication';
+  String toString() =>
+      'BiometricCancelledException: User cancelled biometric authentication';
 }
 
 /// Result of key pair generation.
@@ -34,19 +35,28 @@ class KeyPairResult {
 /// iOS: Secure Enclave (SecKey)
 /// Android: KeyStore / StrongBox
 class CryptoService {
+  final String scope;
+  CryptoService({this.scope = ''});
+  Map<String, String> get _arguments => {if (scope.isNotEmpty) 'scope': scope};
   static const _channel = MethodChannel('dev.ohpp/crypto');
 
   /// Null means absent. An unavailable key store must be retried.
   Future<String?> existingPublicKey() =>
-      _channel.invokeMethod<String>('existingPublicKey');
+      _channel.invokeMethod<String>('existingPublicKey', _arguments);
 
   /// Generate an ES256 key pair in the highest available security level.
   Future<KeyPairResult> generateKeyPair() async {
     try {
-      final result = await _channel.invokeMapMethod<String, dynamic>('generateKeyPair');
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'generateKeyPair',
+        _arguments,
+      );
 
       if (result == null) {
-        throw CryptoException(code: 'NULL_RESULT', message: 'Platform returned null');
+        throw CryptoException(
+          code: 'NULL_RESULT',
+          message: 'Platform returned null',
+        );
       }
 
       return KeyPairResult(
@@ -55,7 +65,10 @@ class CryptoService {
         storageLevel: _parseStorageLevel(result['storageLevel'] as String),
       );
     } on PlatformException catch (e) {
-      throw CryptoException(code: e.code, message: e.message ?? 'Unknown error');
+      throw CryptoException(
+        code: e.code,
+        message: e.message ?? 'Unknown error',
+      );
     }
   }
 
@@ -77,11 +90,15 @@ class CryptoService {
   Future<String> _sign(String method, String payload) async {
     try {
       final result = await _channel.invokeMapMethod<String, dynamic>(method, {
+        ..._arguments,
         'payload': payload,
       });
 
       if (result == null) {
-        throw CryptoException(code: 'NULL_RESULT', message: 'Platform returned null');
+        throw CryptoException(
+          code: 'NULL_RESULT',
+          message: 'Platform returned null',
+        );
       }
 
       return result['signature'] as String;
@@ -89,14 +106,20 @@ class CryptoService {
       if (e.code == 'USER_CANCELLED') {
         throw BiometricCancelledException();
       }
-      throw CryptoException(code: e.code, message: e.message ?? 'Signing failed');
+      throw CryptoException(
+        code: e.code,
+        message: e.message ?? 'Signing failed',
+      );
     }
   }
 
   /// Get the current key storage level for this device.
   Future<KeyStorageLevel> getStorageLevel() async {
     try {
-      final result = await _channel.invokeMapMethod<String, dynamic>('getStorageLevel');
+      final result = await _channel.invokeMapMethod<String, dynamic>(
+        'getStorageLevel',
+        _arguments,
+      );
 
       if (result == null) {
         return KeyStorageLevel.software;
@@ -112,6 +135,7 @@ class CryptoService {
   Future<void> deleteKey(String keyRef) async {
     try {
       await _channel.invokeMapMethod<String, dynamic>('deleteKey', {
+        ..._arguments,
         'keyRef': keyRef,
       });
     } on PlatformException {

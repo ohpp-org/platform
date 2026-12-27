@@ -66,6 +66,31 @@ public sealed class RateLimitingMiddlewareTests
             Arg.Any<string>(), expectedLimit, TimeSpan.FromMinutes(1), Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData("login")]
+    [InlineData("register")]
+    [InlineData("recover")]
+    public void Anonymous_credential_limits_are_atomic_and_do_not_block_signout(string operation)
+    {
+        using var limiter = AuthenticationLimits.Create();
+        var context = CreateContextWithPrincipal();
+        context.Request.Path = $"/api/auth/{operation}";
+        context.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        var permitted = 0;
+        Parallel.For(0, 300, i =>
+        {
+            using var lease = limiter.AttemptAcquire(context);
+            if (lease.IsAcquired) Interlocked.Increment(ref permitted);
+        });
+        Assert.Equal(60, permitted);
+        context.Request.Headers["X-Forwarded-For"] = "spoofed";
+        Assert.False(limiter.AttemptAcquire(context).IsAcquired);
+        context.Request.Path = "/api/auth/logout";
+        Assert.True(limiter.AttemptAcquire(context).IsAcquired);
+        context.Request.Path = "/api/auth/refresh";
+        Assert.True(limiter.AttemptAcquire(context).IsAcquired);
+    }
+
     [Fact]
     public async Task NoPrincipal_SkipsRateLimiting_ProceedsToNext()
     {

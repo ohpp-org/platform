@@ -289,6 +289,7 @@ public sealed class ResolverStrictFactory : WebApplicationFactory<ResolverHost::
             CreateNoWindow = true,
         };
         psi.Environment["ASPNETCORE_URLS"] = $"http://127.0.0.1:{_basePort}";
+        psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Testing";
         psi.Environment["Startup__SkipDatabaseInitialization"] = "true";
         psi.Environment["Resolver__BaseUrl"] = "http://localhost";
         psi.Environment["Resolver__EncryptionKey"] = _fixture.ResolverEncryptionKey;

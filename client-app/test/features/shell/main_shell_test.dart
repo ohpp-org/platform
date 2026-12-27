@@ -27,6 +27,23 @@ void main() {
   }
 
   group('MainShell', () {
+    testWidgets('leaving Questions dismisses the receipt before Account', (
+      tester,
+    ) async {
+      await tester.pumpWidget(buildShell());
+      ScaffoldMessenger.of(tester.element(find.byType(MainShell))).showSnackBar(
+        SnackBar(
+          content: const Text('Response submitted'),
+          action: SnackBarAction(label: 'View record', onPressed: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('View record'), findsOneWidget);
+      await tester.pumpWidget(buildShell(currentIndex: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('View record'), findsNothing);
+    });
+
     testWidgets('AppShell_Renders4Tabs', (tester) async {
       await tester.pumpWidget(buildShell());
 

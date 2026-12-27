@@ -27,6 +27,26 @@ void main() {
         .setMockMethodCallHandler(const MethodChannel('dev.ohpp/crypto'), null);
   });
 
+  test('the same immutable account scope reaches every device operation', () async {
+    const scope='abcdef1234567890abcdef1234567890abcdef1234567890abcdef1234567890';
+    final service=CryptoService(scope:scope);
+    final calls=<String>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('dev.ohpp/crypto'), (call) async {
+        expect(call.arguments['scope'],scope);
+        calls.add(call.method);
+        if(call.method=='existingPublicKey') return 'pem';
+        return {'publicKey':'pem','keyRef':'reference','storageLevel':'secureEnclave','signature':'signature'};
+      });
+    await service.existingPublicKey();
+    await service.generateKeyPair();
+    await service.getStorageLevel();
+    await service.sign('answer');
+    await service.signWithFaceId('choice');
+    await service.deleteKey('reference');
+    expect(calls,['existingPublicKey','generateKeyPair','getStorageLevel','sign','signWithFaceId','deleteKey']);
+  });
+
   test('Simulation requires an explicit test build', () {
     expect(simulationEnabled, const bool.fromEnvironment('EXPECT_SIMULATION'));
   });

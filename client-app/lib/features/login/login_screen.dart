@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:ohpp_client/core/api/resolver_auth.dart';
 import 'package:ohpp_client/core/theme/brand.dart';
 
+import 'provider_picker.dart';
+
 typedef LoginCallback = Future<bool> Function(String email, String password);
 
 /// State for the login form.
@@ -15,13 +17,21 @@ class LoginState {
 }
 
 class LoginNotifier extends StateNotifier<LoginState> {
+  final ResolverAuth? broker;
+  final bool localOnly;
+  final bool unbound;
   final LoginCallback _onLogin;
   final LoginCallback? _onRegister;
 
-  LoginNotifier({required LoginCallback onLogin, LoginCallback? onRegister})
-    : _onLogin = onLogin,
-      _onRegister = onRegister,
-      super(const LoginState());
+  LoginNotifier({
+    required LoginCallback onLogin,
+    LoginCallback? onRegister,
+    this.localOnly = false,
+    this.unbound = false,
+    this.broker,
+  }) : _onLogin = onLogin,
+       _onRegister = onRegister,
+       super(const LoginState());
 
   void clearError() {
     if (state.error != null) state = const LoginState();
@@ -74,8 +84,76 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _form = GlobalKey<FormState>();
   bool _visible = false;
 
+  bool _emailSetup = false;
+  bool _checking = false;
+  bool _unavailable = false;
+  bool _sent = false;
+  bool _recover = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _options();
+  }
+
+  Future<void> _options() async {
+    final broker = ref.read(loginProvider.notifier).broker;
+    if (broker == null) return;
+    _checking = true;
+    try {
+      _emailSetup = await broker.usesEmailSetup();
+      _unavailable = false;
+    } catch (_) {
+      _unavailable = true;
+    }
+    if (mounted) setState(() => _checking = false);
+  }
+
   bool get _create => widget.create;
-  bool get _empty => _email.text.trim().isEmpty || _password.text.isEmpty;
+  bool get _mail => _recover || (_create && _emailSetup);
+
+  Future<void> _mailLink(ResolverAuth broker) async {
+    setState(() => _checking = true);
+    var ok = false;
+    try {
+      ok = await broker.sendSetup(_email.text.trim(), create: _create);
+    } catch (_) {
+      /* Leave the current invitation and address intact. */
+    }
+    if (!mounted) return;
+    setState(() {
+      _sent = ok;
+      _checking = false;
+    });
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Couldn’t request the email. Try later or contact your provider.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _pick(Operator operator) async {
+    FocusScope.of(context).unfocus();
+    final choice = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder:
+          (_) =>
+              ProviderPicker(origin: operator.origin, select: operator.select),
+    );
+    if (mounted && choice != null && choice != operator.origin) {
+      _email.clear();
+      _password.clear();
+      operator.restart(choice);
+    }
+  }
+
+  bool get _empty =>
+      _email.text.trim().isEmpty || (!_mail && _password.text.isEmpty);
 
   @override
   void dispose() {
@@ -93,7 +171,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     if (_empty || !_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
     final auth = ref.read(loginProvider.notifier);
-    if (_create) {
+    if (_mail) {
+      _mailLink(auth.broker!);
+    } else if (_create) {
       auth.register(_email.text.trim(), _password.text);
     } else {
       auth.login(_email.text.trim(), _password.text);
@@ -103,7 +183,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(loginProvider);
-    final busy = state.isLoading;
+    final operator = Operator.of(context);
+    final busy = state.isLoading || (_checking && (_create || _recover));
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -141,127 +222,191 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       Semantics(
                         header: true,
                         child: Text(
-                          _create ? 'Create your account' : 'Welcome back',
+                          _recover
+                              ? 'Reset your password'
+                              : _create
+                              ? 'Create your account'
+                              : 'Welcome back',
                           style: theme.textTheme.headlineMedium,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Provider · $providerLabel',
+                        'Provider · ${providerLabel(context)}',
                         style: theme.textTheme.bodyLarge,
                       ),
-                      const SizedBox(height: 20),
-                      SurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                      if (ref.read(loginProvider.notifier).unbound)
+                        const Text(
+                          'This phone has an older link with no verified provider address. To keep using that link, contact your original provider before adding a new one.',
+                        ),
+                      if (ref.read(loginProvider.notifier).localOnly)
+                        const Text(
+                          'Signed out on this phone. Your provider couldn’t confirm ending the session. Check active sessions with your provider.',
+                        ),
+                      if (operator != null)
+                        Wrap(
                           children: [
-                            TextFormField(
-                              key: Key(
-                                _create ? 'ohpp.register.email' : 'login-email',
-                              ),
-                              controller: _email,
-                              enabled: !busy,
-                              keyboardType: TextInputType.emailAddress,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              autofillHints: const [AutofillHints.email],
-                              decoration: const InputDecoration(
-                                labelText: 'Email',
-                              ),
-                              validator:
-                                  (value) =>
-                                      ResolverAuth.validEmail(value!)
-                                          ? null
-                                          : 'Enter an email address.',
-                              textInputAction: TextInputAction.next,
+                            TextButton(
+                              key: const Key('login-provider'),
+                              onPressed: busy ? null : () => _pick(operator),
+                              child: const Text('Change provider'),
                             ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              key: Key(
-                                _create
-                                    ? 'ohpp.register.password'
-                                    : 'login-password',
-                              ),
-                              controller: _password,
-                              enabled: !busy,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              autofillHints: [
-                                _create
-                                    ? AutofillHints.newPassword
-                                    : AutofillHints.password,
-                              ],
-                              obscureText: !_visible,
-                              decoration: InputDecoration(
-                                labelText: 'Password',
-                                suffixIcon: IconButton(
-                                  key: Key(
-                                    _create
-                                        ? 'ohpp.register.password-toggle'
-                                        : 'ohpp.login.password-toggle',
-                                  ),
-                                  tooltip:
-                                      _visible
-                                          ? 'Hide password'
-                                          : 'Show password',
-                                  onPressed:
-                                      () =>
-                                          setState(() => _visible = !_visible),
-                                  icon: Icon(
-                                    _visible
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                  ),
-                                ),
-                              ),
-                              onFieldSubmitted: (_) => _submit(),
-                            ),
-                            if (state.error != null) ...[
-                              const SizedBox(height: 16),
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  state.error!,
-                                  key: Key(
-                                    _create
-                                        ? 'ohpp.register.error'
-                                        : 'login-error',
-                                  ),
-                                  style: TextStyle(
-                                    color: theme.colorScheme.error,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 20),
-                            ElevatedButton(
-                              key: Key(
-                                _create
-                                    ? 'ohpp.register.submit'
-                                    : 'login-submit',
-                              ),
-                              onPressed: busy || _empty ? null : _submit,
-                              child:
+                            TextButton(
+                              key: const Key('provider-web'),
+                              onPressed:
                                   busy
-                                      ? SizedBox.square(
-                                        dimension: 20,
-                                        key: Key(
-                                          _create
-                                              ? 'ohpp.register.loading'
-                                              : 'login-loading',
-                                        ),
-                                        child: const CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          semanticsLabel: 'Contacting provider',
-                                        ),
-                                      )
-                                      : Text(
-                                        _create ? 'Create account' : 'Sign in',
+                                      ? null
+                                      : () => openProviderWeb(
+                                        context,
+                                        operator.origin,
                                       ),
+                              child: const Text('Open web app'),
                             ),
                           ],
                         ),
-                      ),
+                      const SizedBox(height: 20),
+                      if (_sent)
+                        const SurfaceCard(
+                          child: Text(
+                            'Check your email. If eligible, you’ll get a short-lived link to set your password. Then return here to sign in. If it doesn’t arrive, try Forgot password or contact your provider.',
+                          ),
+                        )
+                      else if (_create && _checking)
+                        const LinearProgressIndicator()
+                      else if (_create && _unavailable)
+                        TextButton(
+                          onPressed:
+                              () => setState(() {
+                                _options();
+                              }),
+                          child: const Text('Retry provider check'),
+                        )
+                      else
+                        SurfaceCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextFormField(
+                                key: Key(
+                                  _create
+                                      ? 'ohpp.register.email'
+                                      : 'login-email',
+                                ),
+                                controller: _email,
+                                enabled: !busy,
+                                keyboardType: TextInputType.emailAddress,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                autofillHints: const [AutofillHints.email],
+                                decoration: const InputDecoration(
+                                  labelText: 'Email',
+                                ),
+                                validator:
+                                    (value) =>
+                                        ResolverAuth.validEmail(value!)
+                                            ? null
+                                            : 'Enter an email address.',
+                                textInputAction: TextInputAction.next,
+                              ),
+                              const SizedBox(height: 16),
+                              if (_mail)
+                                const Text(
+                                  'Your provider will email a link so you can set your password.',
+                                )
+                              else
+                                TextFormField(
+                                  key: Key(
+                                    _create
+                                        ? 'ohpp.register.password'
+                                        : 'login-password',
+                                  ),
+                                  controller: _password,
+                                  enabled: !busy,
+                                  autocorrect: false,
+                                  enableSuggestions: false,
+                                  autofillHints: [
+                                    _create
+                                        ? AutofillHints.newPassword
+                                        : AutofillHints.password,
+                                  ],
+                                  obscureText: !_visible,
+                                  decoration: InputDecoration(
+                                    labelText: 'Password',
+                                    suffixIcon: IconButton(
+                                      key: Key(
+                                        _create
+                                            ? 'ohpp.register.password-toggle'
+                                            : 'ohpp.login.password-toggle',
+                                      ),
+                                      tooltip:
+                                          _visible
+                                              ? 'Hide password'
+                                              : 'Show password',
+                                      onPressed:
+                                          () => setState(
+                                            () => _visible = !_visible,
+                                          ),
+                                      icon: Icon(
+                                        _visible
+                                            ? Icons.visibility_off_outlined
+                                            : Icons.visibility_outlined,
+                                      ),
+                                    ),
+                                  ),
+                                  onFieldSubmitted: (_) => _submit(),
+                                ),
+                              if (state.error != null) ...[
+                                const SizedBox(height: 16),
+                                Semantics(
+                                  liveRegion: true,
+                                  child: Text(
+                                    state.error!,
+                                    key: Key(
+                                      _create
+                                          ? 'ohpp.register.error'
+                                          : 'login-error',
+                                    ),
+                                    style: TextStyle(
+                                      color: theme.colorScheme.error,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 20),
+                              ElevatedButton(
+                                key: Key(
+                                  _create
+                                      ? 'ohpp.register.submit'
+                                      : 'login-submit',
+                                ),
+                                onPressed: busy || _empty ? null : _submit,
+                                child:
+                                    busy
+                                        ? SizedBox.square(
+                                          dimension: 20,
+                                          key: Key(
+                                            _create
+                                                ? 'ohpp.register.loading'
+                                                : 'login-loading',
+                                          ),
+                                          child:
+                                              const CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                semanticsLabel:
+                                                    'Contacting provider',
+                                              ),
+                                        )
+                                        : Text(
+                                          _recover
+                                              ? 'Send reset link'
+                                              : _create
+                                              ? 'Create account'
+                                              : 'Sign in',
+                                        ),
+                              ),
+                            ],
+                          ),
+                        ),
                       const SizedBox(height: 8),
                       TextButton(
                         key: Key(
@@ -276,6 +421,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               : 'Create account',
                         ),
                       ),
+                      if (!_create && _emailSetup)
+                        TextButton(
+                          key: const Key('login-recover'),
+                          onPressed:
+                              busy
+                                  ? null
+                                  : () => setState(() {
+                                    _recover = !_recover;
+                                    _sent = false;
+                                    _password.clear();
+                                  }),
+                          child: Text(
+                            _recover ? 'Back to sign in' : 'Forgot password?',
+                          ),
+                        ),
                       const AboutProvider(showAddress: false),
                       if (!_create)
                         const ExpansionTile(

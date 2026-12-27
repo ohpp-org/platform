@@ -41,9 +41,9 @@ class InvitationRoutes with WidgetsBindingObserver {
     _initial = '';
   }
 
-  void _dispose() {
+  void _dispose(bool owned) {
     _receive = null;
-    WidgetsBinding.instance.removeObserver(this);
+    if (owned) WidgetsBinding.instance.removeObserver(this);
   }
 }
 
@@ -75,7 +75,7 @@ class _OhppAppState extends ConsumerState<OhppApp> {
 
   @override
   void dispose() {
-    _routes._dispose();
+    _routes._dispose(widget.routes == null);
     super.dispose();
   }
 

@@ -26,17 +26,10 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
         var message = new MulticastMessage
         {
             Tokens = pushTokens.ToList(),
-            Data = new Dictionary<string, string>
-            {
-                ["requestId"] = payload.RequestId.ToString(),
-                ["appId"] = payload.AppId,
-                ["summary"] = payload.Summary,
-                ["category"] = payload.Category ?? ""
-            },
             Notification = new Notification
             {
-                Title = payload.AppId,
-                Body = payload.Summary
+                Title = "New question",
+                Body = "Open the app to check your inbox."
             },
             Android = new AndroidConfig
             {
@@ -72,9 +65,9 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 }
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            _logger.LogError(ex, "FCM push dispatch failed entirely");
+            _logger.LogError("FCM push dispatch failed entirely");
             // Don't throw - push is best-effort, app still works via polling
         }
 

@@ -5,7 +5,7 @@ namespace OHPP.Presentation.Api;
 
 /// <summary>
 /// Selects and registers the identity provider based on configuration.
-/// Auth__Provider: "Firebase" (production) | "Keycloak" (local/dev)
+/// Keycloak provides registration, account recovery and session management.
 /// </summary>
 public static class IdentityProviderRegistration
 {
@@ -24,6 +24,8 @@ public static class IdentityProviderRegistration
                 {
                     options.Authority = config["Auth:Keycloak:Authority"]
                         ?? "http://keycloak:8080/realms/ohpp";
+                    options.RequireVerifiedEmail = config.GetValue<bool>("Auth:Keycloak:RequireVerifiedEmail");
+                    options.ActionLifetimeSeconds = config.GetValue("Auth:Keycloak:ActionLifetimeSeconds", 900);
                     options.Audience = config["Auth:Keycloak:Audience"];
                     options.ValidateAudience = !string.IsNullOrEmpty(config["Auth:Keycloak:Audience"]);
 
@@ -33,6 +35,7 @@ public static class IdentityProviderRegistration
                     options.ServerBaseUrl = config["Auth:Keycloak:ServerBaseUrl"];
                     options.Realm = config["Auth:Keycloak:Realm"] ?? "ohpp";
                     options.TokenClientId = config["Auth:Keycloak:TokenClientId"] ?? "ohpp-portal";
+                    options.AdminClientSecret = config["Auth:Keycloak:AdminClientSecret"];
                     options.AdminUsername = config["Auth:Keycloak:AdminUsername"];
                     options.AdminPassword = config["Auth:Keycloak:AdminPassword"];
                     options.AdminRealm = config["Auth:Keycloak:AdminRealm"] ?? "master";

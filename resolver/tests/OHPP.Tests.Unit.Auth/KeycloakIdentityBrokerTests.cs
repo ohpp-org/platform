@@ -1,4 +1,7 @@
 using System.Net;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
+using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using System.Text.Json;
 using FluentAssertions;
@@ -161,6 +164,115 @@ public sealed class KeycloakIdentityBrokerTests
         refresh.Error!.Code.Should().Be("UNAUTHORIZED");
     }
 
+    [Fact]
+    public async Task Hosted_setup_uses_only_a_short_lived_mailbox_action()
+    {
+        var opts = Options();
+        opts.RequireVerifiedEmail = true;
+        var calls = new List<string>();
+        var broker = new KeycloakIdentityBroker(opts, Client((req, body) =>
+        {
+            calls.Add(req.RequestUri!.PathAndQuery);
+            if (calls.Count == 1) return Json(HttpStatusCode.OK, "{\"access_token\":\"admin-token\"}");
+            if (calls.Count == 2)
+            {
+                body.Should().NotContain("credentials");
+                var result = new HttpResponseMessage(HttpStatusCode.Created);
+                result.Headers.Location = new Uri("https://issuer/admin/realms/ohpp/users/123");
+                return result;
+            }
+            req.Method.Should().Be(HttpMethod.Put);
+            body.Should().Be("[\"VERIFY_EMAIL\",\"UPDATE_PASSWORD\"]");
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        }));
+        (await broker.SendSetupAsync("person@example.org", true)).Should().BeTrue();
+        calls.Last().Should().Be("/admin/realms/ohpp/users/123/execute-actions-email?lifespan=900");
+        calls.Should().HaveCount(3);
+        (await broker.RegisterAsync(new RegisterRequest("person@example.org", "wrong"))).IsFailure.Should().BeTrue();
+        calls.Should().HaveCount(3);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Individual_mail_delivery_failures_do_not_reveal_an_account(bool conflict)
+    {
+        var opts = Options();
+        opts.RequireVerifiedEmail = true;
+        var broker = new KeycloakIdentityBroker(opts, Client((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/token"))
+                return Json(HttpStatusCode.OK, "{\"access_token\":\"admin-token\"}");
+            if (req.Method == HttpMethod.Post) return new HttpResponseMessage(HttpStatusCode.Conflict);
+            if (req.Method == HttpMethod.Get)
+                return Json(HttpStatusCode.OK, "[{\"id\":\"123\",\"email\":\"p@example.org\",\"enabled\":true}]");
+            return new HttpResponseMessage(HttpStatusCode.BadGateway);
+        }));
+        (await broker.SendSetupAsync("p@example.org", conflict)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[{\"email\":\"other@example.org\",\"id\":\"wrong\"}]")]
+    public async Task Recovery_does_not_disclose_unknown_users_or_reset_partial_matches(string lookup)
+    {
+        var opts = Options();
+        opts.RequireVerifiedEmail = true;
+        var broker = new KeycloakIdentityBroker(opts, Client((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath.EndsWith("/token"))
+                return Json(HttpStatusCode.OK, "{\"access_token\":\"admin-token\"}");
+            req.Method.Should().Be(HttpMethod.Get);
+            req.RequestUri.Query.Should().Contain("exact=true").And.Contain("person%2Btag%40example.org");
+            return Json(HttpStatusCode.OK, lookup);
+        }));
+        (await broker.SendSetupAsync("person+tag@example.org", false)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("email_verified")]
+    [InlineData("email")]
+    [InlineData("iss")]
+    [InlineData("aud")]
+    [InlineData("azp")]
+    [InlineData("typ")]
+    [InlineData("sub")]
+    [InlineData("iat")]
+    [InlineData("exp")]
+    public async Task Hosted_login_and_refresh_validate_signed_access_token_claims(string? invalid)
+    {
+        var opts = Options();
+        opts.RequireVerifiedEmail = true;
+        opts.Authority = "https://issuer.org/realms/ohpp";
+        opts.Audience = "platform";
+        opts.ValidateAudience = true;
+        using var key = RSA.Create(2048);
+        var secret = new RsaSecurityKey(key) { KeyId = "test" };
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var payload = new JwtPayload
+        {
+            ["sub"] = "person", ["email"] = "person@example.org", ["email_verified"] = true,
+            ["iss"] = opts.Authority, ["aud"] = opts.Audience, ["azp"] = opts.TokenClientId,
+            ["typ"] = "Bearer", ["iat"] = now, ["exp"] = now + 300
+        };
+        if (invalid != null) payload[invalid] = invalid switch
+        {
+            "email_verified" => false, "email" or "sub" => " ", "typ" => "ID",
+            "iat" => now + 301, "exp" => now + 301, _ => "untrusted"
+        };
+        var header = new JwtHeader(new SigningCredentials(secret, SecurityAlgorithms.RsaSha256));
+        var access = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(header, payload));
+        var publicKey = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(key.ExportParameters(false)) { KeyId = secret.KeyId });
+        var broker = new KeycloakIdentityBroker(opts, Client((req, _) =>
+            Json(HttpStatusCode.OK, req.RequestUri!.AbsolutePath.EndsWith("/certs")
+                ? JsonSerializer.Serialize(new { keys = new[] { publicKey } })
+                : JsonSerializer.Serialize(new { access_token = access, refresh_token = "r" }))));
+        var login = await broker.AuthenticateAsync(new AuthenticateRequest("person@example.org","pw"));
+        login.IsSuccess.Should().Be(invalid == null);
+        (await broker.RefreshAsync("r")).IsSuccess.Should().Be(invalid == null);
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode code, string body)
         => new(code) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
@@ -169,6 +281,6 @@ public sealed class KeycloakIdentityBrokerTests
         private readonly Func<HttpRequestMessage, string, HttpResponseMessage> _handler;
         public StubHandler(Func<HttpRequestMessage, string, HttpResponseMessage> handler) => _handler = handler;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => _handler(request, await request.Content!.ReadAsStringAsync(cancellationToken));
+            => _handler(request, request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
     }
 }

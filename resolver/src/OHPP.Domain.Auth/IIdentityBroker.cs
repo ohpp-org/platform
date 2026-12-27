@@ -19,6 +19,10 @@ namespace OHPP.Domain.Auth;
 /// </summary>
 public interface IIdentityBroker
 {
+    bool UsesEmailSetup => false;
+    Task<bool> SendSetupAsync(string email, bool create, CancellationToken ct = default) => Task.FromResult(false);
+    Task<bool> LogoutAsync(string refreshToken, CancellationToken ct = default) => Task.FromResult(false);
+
     /// <summary>
     /// Create a new end-user account with the provider and return its tokens so
     /// the caller is immediately authenticated (no second round-trip). Fails with
@@ -44,13 +48,19 @@ public interface IIdentityBroker
 /// <summary>Credentials shared by account creation and sign-in.</summary>
 public abstract record EmailCredentials(string Email, string Password)
 {
-    public Error? Validate()
+    public static Error? ValidateEmail(string email)
     {
         // Accept a bare address only. MailAddress also accepts display names and comments.
-        if (string.IsNullOrWhiteSpace(Email) || Email.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-            || !MailAddress.TryCreate(Email, out var address) || address.Address != Email
+        if (string.IsNullOrWhiteSpace(email) || email.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || !MailAddress.TryCreate(email, out var address) || address.Address != email
             || Uri.CheckHostName(address.Host) != UriHostNameType.Dns)
             return Error.Validation("A valid email is required.", []);
+        return null;
+    }
+
+    public Error? Validate()
+    {
+        if (ValidateEmail(Email) is { } error) return error;
         if (string.IsNullOrWhiteSpace(Password))
             return Error.Validation("A password is required.", []);
 
