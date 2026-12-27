@@ -10,9 +10,11 @@ Future<bool> activatePhone({
   // POST is idempotent per (account, install). The cached bearer could
   // belong to a previous account. Keep the install ID and signing key.
   await device.clearRegistration();
+  // Verify this device can hold and use its signing key before rotating
+  // a token or changing the provider’s web-answering restrictions.
+  final key = await publicKey();
   final id = await device.ensureRegistered(identityToken: identityToken);
   if (id == null || id.isEmpty) return false;
-  final key = await publicKey();
   return device.registerPublicKey(
     publicKeyPem: key.publicKeyPem,
     algorithm: key.algorithm,

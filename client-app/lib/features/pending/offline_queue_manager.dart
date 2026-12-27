@@ -64,11 +64,14 @@ class OfflineQueueManager {
     required OfflineQueueStore store,
     required AttestationSubmitter submitter,
     this.maxAttempts = 5,
-  })  : _store = store,
-        _submitter = submitter;
+  }) : _store = store,
+       _submitter = submitter;
 
   /// Add a signed attestation to the offline queue.
-  Future<QueueEntry> enqueue(SignedAttestation attestation, {DateTime? expiresAt}) async {
+  Future<QueueEntry> enqueue(
+    SignedAttestation attestation, {
+    DateTime? expiresAt,
+  }) async {
     final entry = QueueEntry(
       id: 'q-${DateTime.now().microsecondsSinceEpoch}',
       attestation: attestation,
@@ -88,7 +91,9 @@ class OfflineQueueManager {
   /// Drain the queue: attempt delivery for all pending entries.
   /// Uses mutex to prevent concurrent drains.
   /// Processes oldest first (FIFO). Skips expired entries.
-  Future<DrainResult> drain() async {
+  Future<DrainResult> drain({
+    Future<bool> Function(SignedAttestation)? canRetry,
+  }) async {
     if (_draining) {
       return const DrainResult();
     }
@@ -102,7 +107,8 @@ class OfflineQueueManager {
 
       for (final entry in entries) {
         // Check expiry
-        if (entry.expiresAt != null && entry.expiresAt!.isBefore(DateTime.now().toUtc())) {
+        if (entry.expiresAt != null &&
+            entry.expiresAt!.isBefore(DateTime.now().toUtc())) {
           await _store.updateStatus(entry.id, QueueStatus.expired);
           expired++;
           continue;
@@ -115,7 +121,14 @@ class OfflineQueueManager {
           continue;
         }
 
-        // Attempt delivery
+        // An earlier submission may have succeeded. Without fresh,
+        // identity-scoped eligibility, leave this entry alone.
+        if (canRetry == null || !await canRetry(entry.attestation)) continue;
+        if (entry.expiresAt?.isAfter(DateTime.now()) == false) {
+          await _store.updateStatus(entry.id, QueueStatus.expired);
+          expired++;
+          continue;
+        }
         final error = await _submitter.submit(entry.attestation);
 
         if (error == null) {

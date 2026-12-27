@@ -18,6 +18,30 @@ namespace OHPP.Tests.Integration.Api.Tests;
 public sealed class DeviceResumeTests
 {
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Relink_SuspendsPriorKeyUntilPublication_WithoutOpeningWebReplies(bool active)
+    {
+        var devices = Substitute.For<IDeviceTokenRepository>();
+        var tokens = Substitute.For<ITokenGenerator>();
+        tokens.GenerateDeviceToken().Returns("fresh");
+        var controller = new PortalController(null!, devices, null!, null!, null!, tokens, null!, null!, null!);
+        var device = new Device
+        {
+            Id = Guid.NewGuid(), UserId = Guid.NewGuid(), DeviceToken = "old", DeviceIdentifier = "install",
+            Name = "Phone", DeviceType = "ios", IsActive = active, PublicKey = "old-key", KeyAlgorithm = "ES256"
+        };
+        SetUser(controller, device.UserId);
+        devices.GetByUserAndDeviceIdentifierAsync(device.UserId, "install").Returns(device);
+
+        Assert.IsType<CreatedResult>(await controller.CreateDevice(new("Phone", "ios", "install")));
+
+        Assert.Equal("fresh", device.DeviceToken);
+        Assert.Null(device.KeyAlgorithm);
+        Assert.True(WebApprovalEligibility.HasActiveKeyedDevice([device]));
+    }
+
+    [Theory]
     [InlineData("new")]
     [InlineData("revoked")]
     [InlineData("missing")]

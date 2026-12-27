@@ -126,6 +126,10 @@ class OhppAttester {
     await tester.pumpAndSettle();
 
     // Submit.
+    final review = find.byKey(const Key('detail-review'));
+    await tester.ensureVisible(review);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
     final submit = find.byKey(const Key('detail-submit'));
     await tester.ensureVisible(submit);
     await tester.tap(submit);

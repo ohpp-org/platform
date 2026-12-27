@@ -37,6 +37,14 @@ public sealed class NotificationService : INotificationService
         PendingRequest request,
         CancellationToken cancellationToken = default)
     {
+        // Account-wide streams can outlive a device binding. Deliver protected
+        // content only through the authenticated, enrolment-filtered inbox.
+        if (request.RequiresDevice)
+        {
+            await _channel.NotifyDevicesAsync(userId, "pending_changed", "{}", cancellationToken);
+            return true;
+        }
+
         var payload = JsonSerializer.Serialize(DeviceParticipationRequestMapper.Map(request), SseJsonOptions);
 
         // SSE notification (for connected devices)

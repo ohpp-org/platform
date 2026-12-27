@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -109,6 +110,19 @@ void main() {
         ),
         PhoneResume.changed,
       );
+      // An unreadable or incompatible key is different from a missing
+      // credential. Never silently relink or reuse a previous bearer.
+      await expectLater(
+        resumePhone(
+          device: device,
+          identityToken: 'identity',
+          current: () => true,
+          dio: dio,
+          publicKey: () async => throw StateError('unavailable'),
+        ),
+        throwsStateError,
+      );
+      expect(await device.getDeviceToken(), isNull);
       expect(calls, 0);
       for (final entry
           in {

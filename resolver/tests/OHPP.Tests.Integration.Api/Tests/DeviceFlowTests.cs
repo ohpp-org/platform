@@ -14,6 +14,31 @@ public sealed class DeviceFlowTests : IntegrationTestBase
     public DeviceFlowTests(TestWebApplicationFactory factory) : base(factory) { }
 
     [Fact]
+    public async Task RelinkingSuspendsEvenAConcurrentKeyPublication()
+    {
+        var (_, userId) = await CreateAuthenticatedUserAsync();
+        var (_, id, token) = await CreateAuthenticatedDeviceAsync(userId);
+        using var delayed = Factory.Services.CreateScope();
+        var repo = delayed.ServiceProvider.GetRequiredService<IDeviceTokenRepository>();
+        var stale = (await repo.GetByIdAsync(id))!;
+        stale.KeyAlgorithm.Should().BeNull();
+        using var publisher = Factory.Services.CreateScope();
+        var keys = publisher.ServiceProvider.GetRequiredService<IDeviceTokenRepository>();
+        (await keys.TryPublishKeyAsync(id, token, "previous", "ES256")).Should().BeTrue();
+
+        stale.DeviceToken = "rotated-" + Guid.NewGuid();
+        stale.KeyAlgorithm = null;
+        await repo.UpdateAsync(stale);
+        (await keys.TryPublishKeyAsync(id, token, "too late", "ES256")).Should().BeFalse();
+
+        using var fresh = Factory.Services.CreateScope();
+        var current = await fresh.ServiceProvider.GetRequiredService<IDeviceTokenRepository>().GetByIdAsync(id);
+        current!.PublicKey.Should().Be("previous");
+        current.KeyAlgorithm.Should().BeNull();
+        current.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task DelayedDeviceWrites_CannotUndoRevocation()
     {
         var (user, userId) = await CreateAuthenticatedUserAsync();

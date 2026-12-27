@@ -20,7 +20,7 @@ void main() {
             onRequest: (o, h) {
               calls.add(o.method);
               if (o.method == 'GET' && o.extra['retryCount'] == 1) {
-                h.resolve(Response(requestOptions: o, data: []));
+                h.resolve(Response(requestOptions: o, statusCode: 200, data: []));
                 return;
               }
               h.reject(

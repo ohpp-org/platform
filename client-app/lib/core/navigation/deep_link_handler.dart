@@ -27,6 +27,15 @@ class DeepLinkHandler {
       return;
     }
 
+    if (parsed.authority != 'register' ||
+        parsed.path.isNotEmpty ||
+        parsed.hasFragment ||
+        parsed.queryParametersAll.length > 1 ||
+        (parsed.queryParametersAll['challenge']?.length ?? 0) > 1) {
+      onError('Invalid invitation');
+      return;
+    }
+
     // Extract challenge parameter
     final challenge = parsed.queryParameters['challenge'];
     if (challenge == null || challenge.isEmpty) {
@@ -60,12 +69,14 @@ class DeepLinkHandler {
 
   /// Process any queued deep link (called after login completes).
   void processQueuedLink() {
-    if (_pendingDeepLink != null) {
+    if (_pendingDeepLink != null && isAuthenticated()) {
       final challenge = _pendingDeepLink!;
       _pendingDeepLink = null;
       onProcessChallenge(challenge);
     }
   }
+
+  void clear() => _pendingDeepLink = null;
 
   /// Whether there's a pending deep link waiting for auth.
   bool get hasPendingLink => _pendingDeepLink != null;

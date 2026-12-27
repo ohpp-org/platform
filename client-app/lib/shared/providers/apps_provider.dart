@@ -6,11 +6,7 @@ class AppsState {
   final bool isLoading;
   final String? error;
 
-  const AppsState({
-    this.apps = const [],
-    this.isLoading = false,
-    this.error,
-  });
+  const AppsState({this.apps = const [], this.isLoading = false, this.error});
 
   AppsState copyWith({
     List<Map<String, dynamic>>? apps,
@@ -41,18 +37,24 @@ class AppsNotifier extends StateNotifier<AppsState> {
   final AppsDataSource _dataSource;
 
   AppsNotifier({required AppsDataSource dataSource})
-      : _dataSource = dataSource,
-        super(const AppsState());
+    : _dataSource = dataSource,
+      super(const AppsState());
+
+  int _generation = 0;
 
   Future<void> fetchApps() async {
-    if (!mounted) return;
+    final generation = ++_generation;
+    if (!mounted || generation != _generation) return;
     state = state.copyWith(isLoading: true, error: null);
     try {
       final apps = await _dataSource.fetchApps();
-      if (!mounted) return;
-      state = state.copyWith(apps: apps, isLoading: false);
+      if (!mounted || generation != _generation) return;
+      state = state.copyWith(
+        apps: apps.where((app) => app['isActive'] != false).toList(),
+        isLoading: false,
+      );
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -63,9 +65,13 @@ class AppsNotifier extends StateNotifier<AppsState> {
     // or the app's string id so the card disappears immediately regardless.
     final backup = List<Map<String, dynamic>>.from(state.apps);
     state = state.copyWith(
-      apps: state.apps
-          .where((a) => a['id'] != registrationId && a['appId'] != registrationId)
-          .toList(),
+      apps:
+          state.apps
+              .where(
+                (a) =>
+                    a['id'] != registrationId && a['appId'] != registrationId,
+              )
+              .toList(),
     );
     try {
       await _dataSource.revokeApp(registrationId);
@@ -79,15 +85,20 @@ class AppsNotifier extends StateNotifier<AppsState> {
 
   /// Connect an app by processing a registration challenge (base64url payload),
   /// then refresh the list so the new app appears. Returns true on success.
-  Future<bool> connectViaChallenge(String base64Payload) async {
+  Future<bool> connectViaChallenge(
+    String base64Payload,
+    String claimedDomain,
+  ) async {
+    var confirmed = false;
     try {
-      await _dataSource.processChallenge(base64Payload);
-      await fetchApps();
-      return true;
-    } catch (e) {
-      state = state.copyWith(error: e.toString());
-      return false;
+      final response = await _dataSource.processChallenge(base64Payload);
+      confirmed = response['appId'] == claimedDomain;
+    } catch (_) {
+      // A previous registration can survive a failed replacement.
     }
+    if (!mounted) return false;
+    await fetchApps();
+    return mounted && confirmed;
   }
 
   /// Persist the push-notification preference for [appId] (the app's string id).
@@ -96,9 +107,12 @@ class AppsNotifier extends StateNotifier<AppsState> {
   Future<bool> setNotificationPreference(String appId, bool enabled) async {
     final backup = List<Map<String, dynamic>>.from(state.apps);
     state = state.copyWith(
-      apps: state.apps
-          .map((a) => a['appId'] == appId ? {...a, 'pushEnabled': enabled} : a)
-          .toList(),
+      apps:
+          state.apps
+              .map(
+                (a) => a['appId'] == appId ? {...a, 'pushEnabled': enabled} : a,
+              )
+              .toList(),
     );
     try {
       await _dataSource.setNotificationPreference(appId, enabled);
@@ -110,7 +124,6 @@ class AppsNotifier extends StateNotifier<AppsState> {
   }
 }
 
-final appsProvider =
-    StateNotifierProvider<AppsNotifier, AppsState>((ref) {
+final appsProvider = StateNotifierProvider<AppsNotifier, AppsState>((ref) {
   throw UnimplementedError('Must be overridden with data source');
 });

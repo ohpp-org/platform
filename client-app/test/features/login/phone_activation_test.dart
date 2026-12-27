@@ -30,6 +30,19 @@ class _Device extends Fake implements DeviceRegistrationService {
 }
 
 void main() {
+  test('An unavailable key cannot rotate a previous device token', () async {
+    final device = _Device()..id = 'previous';
+    await expectLater(
+      activatePhone(
+        device: device,
+        identityToken: 'account',
+        publicKey: () async => throw StateError('unsupported'),
+      ),
+      throwsStateError,
+    );
+    expect(device.calls, ['clear old bearer']);
+  });
+
   test(
     'Activation binds a fresh account before key publication and requires both successes',
     () async {
@@ -43,14 +56,18 @@ void main() {
         },
       );
       expect(await attempt(), isFalse);
-      expect(device.calls, ['clear old bearer', 'register account']);
+      expect(device.calls, [
+        'clear old bearer',
+        'get public key',
+        'register account',
+      ]);
       device.id = 'device';
       device.calls.clear();
       expect(await attempt(), isFalse);
       expect(device.calls, [
         'clear old bearer',
-        'register account',
         'get public key',
+        'register account',
         'publish pem ES256',
       ]);
       device.published = true;

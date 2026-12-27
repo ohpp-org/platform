@@ -100,24 +100,25 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                   ],
                 ),
               ),
-            for (final (index, app) in state.apps.indexed)
-              Card(
-                key: Key('app-card-$index'),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
+            if (state.error == null && !state.isLoading)
+              for (final (index, app) in state.apps.indexed)
+                Card(
+                  key: Key('app-card-$index'),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    leading: const Icon(Icons.language),
+                    title: Text(app['appName'] ?? app['appId']),
+                    subtitle:
+                        app['appName'] == null || app['appName'] == app['appId']
+                            ? null
+                            : Text(app['appId']),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _detail(app),
                   ),
-                  leading: const Icon(Icons.language),
-                  title: Text(app['appName'] ?? app['appId']),
-                  subtitle:
-                      app['appName'] == null || app['appName'] == app['appId']
-                          ? null
-                          : Text(app['appId']),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _detail(app),
                 ),
-              ),
           ],
         ),
       ),

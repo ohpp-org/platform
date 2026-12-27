@@ -43,6 +43,7 @@ class SettingsScreen extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Brand(),
+                  AboutProvider(),
                   SizedBox(height: 16),
                   Text(
                     'Your provider handles your questions and records how you answered. Check History for your reply and the service for the outcome.',

@@ -190,6 +190,9 @@ public sealed class PortalController : OhppControllerBase
                 existing.Name = request.Name;
                 existing.DeviceType = request.DeviceType;
                 existing.IsActive = true;
+                // Re-linking is not a verified resume. Keep the web lock, but
+                // suspend device access to bound requests until key publication.
+                existing.KeyAlgorithm = null;
                 existing.DeviceToken = _tokenGenerator.GenerateDeviceToken();
                 existing.LastSeenAt = DateTimeOffset.UtcNow;
                 await _deviceRepo.UpdateAsync(existing);
@@ -288,8 +291,7 @@ public sealed class PortalController : OhppControllerBase
         // Device-bound cards retain routing metadata only, even after revocation.
         var enriched = pending.Concat(delegated).Select(p =>
         {
-            var original = TryParseRequestPayload(p.RequestPayload);
-            var payload = p.RequiresDevice ? null : original;
+            var payload = p.RequiresDevice ? null : TryParseRequestPayload(p.RequestPayload);
             return new
             {
                 p.Id,
@@ -297,7 +299,7 @@ public sealed class PortalController : OhppControllerBase
                 actionSummary = p.RequiresDevice ? "Device required" : p.ActionSummary,
                 description = payload?.Description,
                 rationale = payload?.Rationale,
-                category = original?.Action?.Category,
+                category = payload?.Action?.Category,
                 requiresDevice = p.RequiresDevice,
                 type = p.Type.ToLowerInvariant(),
                 options = payload?.Options,

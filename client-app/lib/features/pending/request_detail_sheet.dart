@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:ohpp_client/core/auth/test_mode.dart';
+import 'package:ohpp_client/core/theme/app_colors.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/shared/models/attestation.dart';
 import 'package:ohpp_client/shared/models/enums.dart';
 import 'package:ohpp_client/shared/models/participation_request.dart';
@@ -10,8 +13,7 @@ import 'package:ohpp_client/shared/providers/attestation_service_provider.dart';
 // Only automated runs can substitute a deterministic picker result.
 // Interactive simulators use the same controls as installed apps.
 const bool _headlessPickers =
-    String.fromEnvironment('OHPP_ANTI_AGENT_MODE') == 'test' &&
-    bool.fromEnvironment('OHPP_HEADLESS_PICKERS');
+    simulationEnabled && bool.fromEnvironment('OHPP_HEADLESS_PICKERS');
 
 /// Modal bottom sheet showing full request details and response input.
 class RequestDetailSheet extends StatefulWidget {
@@ -52,7 +54,35 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
 
+  AttestationDecision? _reviewed;
   bool _busy = false;
+
+  @override
+  void didUpdateWidget(RequestDetailSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.unavailable ||
+        widget.refreshFailed ||
+        widget.alreadyResolved ||
+        oldWidget.request != widget.request ||
+        oldWidget.masked != widget.masked) {
+      _reviewed = null;
+      _selectedOption = null;
+      _selectedOptions.clear();
+      _selectedDate = null;
+      _selectedTime = null;
+      _textController.clear();
+    }
+  }
+
+  void _review() {
+    if (!_hasValidInput) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _reviewed = _buildDecision();
+      _notice = null;
+    });
+  }
+
   bool _uncertain = false;
   bool _closed = false;
   String? _notice;
@@ -134,7 +164,8 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
   Future<void> _handleSubmit() async {
     if (!_hasValidInput) return;
     FocusScope.of(context).unfocus();
-    final decision = _buildDecision();
+    final decision = _reviewed;
+    if (decision == null) return;
     setState(() {
       _busy = true;
       _notice = null;
@@ -153,13 +184,18 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
     final error = result.error ?? '';
     setState(() {
       _busy = false;
-      if (error == 'Authentication cancelled' ||
+      _reviewed = null;
+      if (error == 'Review changed') {
+        _notice = 'Nothing sent. Check the latest question and review again.';
+      } else if (error == 'Authentication cancelled' ||
           error == 'Authentication failed' ||
           error.startsWith('Signing failed') ||
           error.contains('requires an enrolled iPhone')) {
         _notice =
             widget.request.requiresDevice
                 ? 'Nothing sent. Try Face ID on the enrolled iPhone or ask the service for a new question.'
+                : error.contains('Signing key missing')
+                ? 'Nothing sent. Sign out and relink this phone before answering.'
                 : 'Nothing sent. The device check didn’t finish. Try again or close this question.';
       } else if (error.startsWith('Already resolved') ||
           error == 'This request has expired and can no longer be answered.') {
@@ -183,6 +219,7 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _reviewed = null;
       _uncertain = !pending;
       _notice =
           pending
@@ -234,6 +271,7 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
         (options.isEmpty ||
             options.any((o) => o.key.isEmpty || o.label.trim().isEmpty) ||
             options.map((o) => o.key).toSet().length != options.length);
+    final reviewed = _reviewed;
     return PopScope(
       canPop: !_busy && !check && !_closed,
       child: SafeArea(
@@ -248,27 +286,69 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Column(
-                  key: const Key('detail-header'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (request.appName.isNotEmpty &&
-                        request.appName != request.appId)
-                      Text(request.appName, style: theme.textTheme.titleMedium),
-                    Text(
-                      request.appId,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
+                if (hosted) ...[const Brand(), const SizedBox(height: 20)],
+                if (!widget.unavailable && !widget.refreshFailed) ...[
+                  Container(
+                    key: const Key('detail-header'),
+                    padding: const EdgeInsets.all(22),
+                    decoration: const BoxDecoration(
+                      color: AppColors.blue,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                        bottom: Radius.circular(22),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      request.summary,
-                      key: const Key('detail-summary'),
-                      style: theme.textTheme.headlineSmall,
+                    child: DefaultTextStyle(
+                      style: theme.textTheme.bodyLarge!.copyWith(
+                        color: Colors.white,
+                        fontSize: 16,
+                        height: 1.35,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${request.appName.isEmpty ? request.appId : request.appName} asks',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                            ),
+                          ),
+                          if (request.appName.isNotEmpty &&
+                              request.appName != request.appId)
+                            Text(request.appId),
+                          const SizedBox(height: 14),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              request.summary,
+                              key: const Key('detail-summary'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                fontSize: 28,
+                                height: 1.09,
+                                letterSpacing: -0.8,
+                              ),
+                            ),
+                          ),
+                          if (request.transactionLabel
+                              case final transaction?) ...[
+                            const SizedBox(height: 10),
+                            Text(transaction),
+                          ],
+                        ],
+                      ),
                     ),
-                  ],
-                ),
+                  ),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: CustomPaint(
+                      size: Size(32, 16),
+                      painter: _SpeechTail(),
+                    ),
+                  ),
+                ],
                 if (widget.unavailable && !_busy)
                   const Text(
                     'This question is no longer available. Check History or ask the service for an update.',
@@ -278,7 +358,8 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                     'Already resolved',
                     key: Key('detail-resolved-banner'),
                   ),
-                if (request.expiry != null) _buildExpiryIndicator(),
+                if (request.expiry != null && !widget.unavailable)
+                  _buildExpiryIndicator(),
                 if (!widget.refreshFailed &&
                     !widget.unavailable &&
                     request.description != null) ...[
@@ -309,13 +390,44 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                       const Text(
                         'Options needing extra text are unavailable here.',
                       ),
-                    AbsorbPointer(
-                      absorbing: _busy || check,
-                      child: ExcludeFocus(
-                        excluding: _busy || check,
-                        child: _buildResponseInput(),
+                    if (reviewed != null) ...[
+                      Semantics(
+                        liveRegion: true,
+                        header: true,
+                        child: Text(
+                          'Review your answer',
+                          style: theme.textTheme.titleLarge,
+                        ),
                       ),
-                    ),
+                      const SizedBox(height: 12),
+                      SurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _answerText(reviewed),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                color: theme.colorScheme.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text('To · ${request.appId}'),
+                            Text('Provider · $providerLabel'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'The provider records your answer and how you replied. Check with the service for the outcome.',
+                      ),
+                    ] else
+                      AbsorbPointer(
+                        absorbing: _busy || check,
+                        child: ExcludeFocus(
+                          excluding: _busy || check,
+                          child: _buildResponseInput(),
+                        ),
+                      ),
                     const SizedBox(height: 16),
                   ],
                 ],
@@ -357,11 +469,32 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                     !check &&
                     !invalidOptions &&
                     request.type != RequestType.signature)
-                  ElevatedButton(
-                    key: const Key('detail-submit'),
-                    onPressed: _hasValidInput ? _handleSubmit : null,
-                    child: Text(_sendLabel, textAlign: TextAlign.center),
-                  ),
+                  if (reviewed == null) ...[
+                    const Text('Review your answer before sending.'),
+                    const SizedBox(height: 14),
+                    ElevatedButton(
+                      key: const Key('detail-review'),
+                      style: _button,
+                      onPressed: _hasValidInput ? _review : null,
+                      child: const Text('Review answer'),
+                    ),
+                  ] else ...[
+                    ElevatedButton(
+                      key: const Key('detail-submit'),
+                      style: _button,
+                      onPressed: _hasValidInput ? _handleSubmit : null,
+                      child: Text(
+                        request.requiresDevice
+                            ? 'Use Face ID and send'
+                            : 'Send answer',
+                      ),
+                    ),
+                    TextButton(
+                      key: const Key('detail-edit'),
+                      onPressed: () => setState(() => _reviewed = null),
+                      child: const Text('Edit answer'),
+                    ),
+                  ],
                 if (!_busy)
                   TextButton(
                     key: const Key('detail-close'),
@@ -378,6 +511,10 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                           : 'Close without answering',
                     ),
                   ),
+                if (hosted && !_busy) ...[
+                  const Divider(height: 28),
+                  AboutProvider(showAddress: reviewed == null),
+                ],
               ],
             ),
           ),
@@ -386,24 +523,22 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
     );
   }
 
-  String get _sendLabel {
-    if (!_hasValidInput) return 'Send answer';
-    final request = widget.request;
-    final selected = (request.options ?? const <RequestOption>[]).where(
-      (option) =>
-          option.key == _selectedOption ||
-          _selectedOptions.contains(option.key),
-    );
-    final answer = switch (request.type) {
-      RequestType.select ||
-      RequestType.multiselect => selected.map((o) => '“${o.label}”').join(', '),
-      RequestType.date => _buildDecision().value!,
-      RequestType.datetime => _buildDecision().value!
-          .replaceFirst('T', ' ')
-          .replaceFirst(':00.000Z', ' UTC'),
-      _ => widget.masked ? 'hidden answer' : 'answer',
-    };
-    return 'Send $answer to ${request.appId}';
+  static final _button = ElevatedButton.styleFrom(
+    shape: const StadiumBorder(),
+    minimumSize: const Size(48, 56),
+  );
+
+  String _answerText(AttestationDecision decision) {
+    if (widget.masked) return 'Hidden answer';
+    if (decision.value case final value?) {
+      return widget.request.type == RequestType.datetime
+          ? value.replaceFirst('T', ' ').replaceFirst(':00.000Z', ' UTC')
+          : value;
+    }
+    return [
+      for (final key in decision.selectedOptions ?? [decision.selectedOption])
+        widget.request.options!.firstWhere((option) => option.key == key).label,
+    ].join('\n');
   }
 
   Widget _buildExpiryIndicator() {
@@ -437,6 +572,7 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
     return MarkdownBody(
       key: const Key('detail-description'),
       data: widget.request.description!,
+      sizedImageBuilder: (config) => Text(config.alt ?? 'Image omitted'),
       styleSheet: MarkdownStyleSheet.fromTheme(
         Theme.of(context),
       ).copyWith(p: Theme.of(context).textTheme.bodyMedium),
@@ -465,76 +601,98 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
     }
   }
 
-  Widget _buildSelectInput() {
-    return Column(
-      key: const Key('response-input-select'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Choose one option',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children:
-              (widget.request.options ?? []).map((option) {
-                final selected = _selectedOption == option.key;
-                return ChoiceChip(
-                  key: Key('select-chip-${option.key}'),
-                  label: Text(option.label),
-                  selected: selected,
-                  onSelected:
-                      option.freeText || _busy || _uncertain
-                          ? null
-                          : (val) {
-                            setState(() {
-                              _selectedOption = val ? option.key : null;
-                            });
-                          },
-                );
-              }).toList(),
-        ),
-      ],
-    );
-  }
+  Widget _buildSelectInput() => _choices(false);
+  Widget _buildMultiselectInput() => _choices(true);
 
-  Widget _buildMultiselectInput() {
+  Widget _choices(bool multiple) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final kind = multiple ? 'multiselect' : 'select';
     return Column(
-      key: const Key('response-input-multiselect'),
-      crossAxisAlignment: CrossAxisAlignment.start,
+      key: Key('response-input-$kind'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Choose one or more options',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        Text(
+          multiple ? 'Choose one or more options' : 'Choose one answer',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
         ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children:
-              (widget.request.options ?? []).map((option) {
-                final selected = _selectedOptions.contains(option.key);
-                return FilterChip(
-                  key: Key('multiselect-chip-${option.key}'),
-                  label: Text(option.label),
+        for (final option in widget.request.options ?? <RequestOption>[])
+          Builder(
+            builder: (context) {
+              final selected =
+                  multiple
+                      ? _selectedOptions.contains(option.key)
+                      : _selectedOption == option.key;
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Semantics(
                   selected: selected,
-                  onSelected:
-                      option.freeText || _busy || _uncertain
-                          ? null
-                          : (val) {
-                            setState(() {
-                              if (val) {
-                                _selectedOptions.add(option.key);
-                              } else {
-                                _selectedOptions.remove(option.key);
-                              }
-                            });
-                          },
-                );
-              }).toList(),
-        ),
+                  inMutuallyExclusiveGroup: !multiple,
+                  child: OutlinedButton(
+                    key: Key('$kind-chip-${option.key}'),
+                    onPressed:
+                        option.freeText || _busy || _uncertain
+                            ? null
+                            : () {
+                              setState(() {
+                                if (multiple) {
+                                  if (!_selectedOptions.remove(option.key)) {
+                                    _selectedOptions.add(option.key);
+                                  }
+                                } else {
+                                  _selectedOption = option.key;
+                                }
+                              });
+                            },
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(48, 56),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      foregroundColor:
+                          selected ? colors.primary : colors.onSurface,
+                      backgroundColor:
+                          selected ? colors.primaryContainer : colors.surface,
+                      side: BorderSide(
+                        width: selected ? 2 : 1,
+                        color: selected ? colors.primary : colors.outline,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          multiple
+                              ? (selected
+                                  ? Icons.check_box
+                                  : Icons.check_box_outline_blank)
+                              : (selected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked),
+                          size: 21,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            option.label,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
       ],
     );
   }
@@ -691,4 +849,23 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
       setState(() => _selectedTime = picked);
     }
   }
+}
+
+class _SpeechTail extends CustomPainter {
+  const _SpeechTail();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, -24)
+        ..lineTo(0, size.height)
+        ..lineTo(size.width, -4)
+        ..close(),
+      Paint()..color = AppColors.blue,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SpeechTail oldDelegate) => false;
 }

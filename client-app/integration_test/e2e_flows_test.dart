@@ -118,7 +118,7 @@ void main() {
 
       // Detail sheet should be visible
       expect(find.byKey(const Key('detail-header')), findsOneWidget);
-      expect(find.byKey(const Key('detail-submit')), findsOneWidget);
+      expect(find.byKey(const Key('detail-review')), findsOneWidget);
     });
 
     testWidgets('detail sheet shows select input with options', (tester) async {
@@ -137,7 +137,7 @@ void main() {
       // Detail sheet should be visible with some form of response input
       expect(find.byKey(const Key('detail-header')), findsOneWidget);
       // The input type depends on the request - check that at least the submit exists
-      expect(find.byKey(const Key('detail-submit')), findsOneWidget);
+      expect(find.byKey(const Key('detail-review')), findsOneWidget);
     });
 
     testWidgets('submit response shows success snackbar', (tester) async {
@@ -155,7 +155,7 @@ void main() {
 
       // Find and tap the first available option chip
       final chips = find.byWidgetPredicate(
-          (widget) => widget is ChoiceChip && widget.onSelected != null);
+          (widget) => widget is OutlinedButton && widget.key.toString().contains('select-chip-') && widget.onPressed != null);
       if (chips.evaluate().isEmpty) return; // Not a select-type request
 
       await tester.ensureVisible(chips.first);
@@ -163,7 +163,11 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tap submit
-      final submit = find.byKey(const Key('detail-submit'));
+      final review = find.byKey(const Key('detail-review'));
+    await tester.ensureVisible(review);
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const Key('detail-submit'));
       await tester.ensureVisible(submit);
       await tester.tap(submit);
       await pumpUntil(tester, find.text('Response submitted'));

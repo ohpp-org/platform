@@ -71,6 +71,25 @@ void main() {
   });
 
   group('handleDeepLink - errors', () {
+    for (final uri in [
+      'ohpp://other?challenge=x',
+      'ohpp://register/path?challenge=x',
+      'ohpp://register?challenge=x&challenge=y',
+      'ohpp://register?challenge=x#frag',
+    ]) {
+      test('rejects unexpected invitation URI $uri', () {
+        handler.handleDeepLink(uri);
+        expect(processedChallenge, isNull);
+        expect(lastError, isNotNull);
+      });
+    }
+    test('pending invitations are held while signed out', () {
+      authenticated = false;
+      handler.handleDeepLink('ohpp://register?challenge=x');
+      handler.processQueuedLink();
+      expect(processedChallenge, isNull);
+    });
+
     test('handleDeepLink_InvalidScheme_Ignored', () {
       handler.handleDeepLink('https://example.com/something');
 

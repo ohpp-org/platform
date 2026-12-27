@@ -117,13 +117,20 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                               const SizedBox(height: 28),
                               if (icon == null)
                                 Center(
-                                  child: CustomPaint(
-                                    key: const Key('human-signal'),
-                                    size: const Size(217, 203),
-                                    painter: SignalIllustration(
-                                      theme.colorScheme.primary,
-                                    ),
-                                  ),
+                                  key: const Key('welcome-illustration'),
+                                  child:
+                                      hosted
+                                          ? Image.asset(
+                                            'assets/images/invitation.png',
+                                            width: 232,
+                                            height: 200,
+                                            excludeFromSemantics: true,
+                                          )
+                                          : Icon(
+                                            Icons.mark_email_unread_outlined,
+                                            size: 120,
+                                            color: theme.colorScheme.primary,
+                                          ),
                                 )
                               else
                                 SurfaceCard(
@@ -178,7 +185,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                         TextButton(
                           key: const Key('onboarding-next'),
                           onPressed: () => _move(1),
-                          child: Text(_page == 0 ? 'How OHPP works' : 'Next'),
+                          child: Text(_page == 0 ? 'How it works' : 'Next'),
                         ),
                       Semantics(
                         label: 'Page ${_page + 1} of 4',

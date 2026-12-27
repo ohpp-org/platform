@@ -42,7 +42,7 @@ void main() {
           find.byKey(const Key('onboarding-login')).hitTestable(),
           findsOneWidget,
         );
-        expect(find.byKey(const Key('human-signal')), findsOneWidget);
+        expect(find.byKey(const Key('welcome-illustration')), findsOneWidget);
       },
     );
 

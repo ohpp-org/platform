@@ -1,12 +1,15 @@
 import 'package:dio/dio.dart';
-
 import 'package:ohpp_client/core/telemetry/telemetry_service.dart';
 
 import 'api_exceptions.dart';
 
 /// Interface for Dio (allows faking in tests without mockito codegen).
 abstract class DioInterface {
-  Future<Response<T>> get<T>(String path, {Map<String, dynamic>? queryParameters, Options? options});
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  });
   Future<Response<T>> post<T>(String path, {Object? data, Options? options});
   Future<Response<T>> put<T>(String path, {Object? data, Options? options});
   Future<Response<T>> delete<T>(String path, {Options? options});
@@ -20,8 +23,8 @@ class TypedApiClient {
   TypedApiClient({
     required DioInterface dio,
     TelemetryService telemetry = const NoopTelemetryService(),
-  })  : _dio = dio,
-        _telemetry = telemetry;
+  }) : _dio = dio,
+       _telemetry = telemetry;
 
   // --- Device endpoints ---
 
@@ -30,6 +33,7 @@ class TypedApiClient {
       'api.getPendingRequests',
       () => _call(() => _dio.get<dynamic>('/api/devices/me/pending')),
     );
+    if (response.statusCode != 200) throw const ServerException();
     return (response.data as List).cast<Map<String, dynamic>>();
   }
 
@@ -40,15 +44,27 @@ class TypedApiClient {
   }) async {
     // Traced with the OHPP request id so the app's submit joins the ceremony in
     // Grafana. Telemetry is a no-op unless OTEL_ENDPOINT is configured.
-    await _telemetry.trace(
+    final response = await _telemetry.trace(
       'api.submitAttestation',
-      () => _call(() => _dio.post<dynamic>('/api/devices/me/attestations', data: {
+      () => _call(
+        () => _dio.post<dynamic>(
+          '/api/devices/me/attestations',
+          data: {
             'requestId': requestId,
             'attestationPayload': attestationPayload,
             'deviceSignature': deviceSignature,
-          })),
+          },
+        ),
+      ),
       requestId: requestId,
     );
+    final body = response.data;
+    if (response.statusCode != 200 ||
+        body is! Map ||
+        body['attestation'] is! String ||
+        (body['attestation'] as String).trim().isEmpty) {
+      throw const ServerException();
+    }
   }
 
   /// Register this device's public key so the resolver can verify the device's
@@ -60,36 +76,50 @@ class TypedApiClient {
   }) async {
     await _telemetry.trace(
       'api.registerDeviceKey',
-      () => _call(() => _dio.post<dynamic>('/api/devices/me/keys', data: {
-            'publicKey': publicKeyPem,
-            'algorithm': algorithm,
-          })),
+      () => _call(
+        () => _dio.post<dynamic>(
+          '/api/devices/me/keys',
+          data: {'publicKey': publicKeyPem, 'algorithm': algorithm},
+        ),
+      ),
     );
   }
 
   Future<void> registerPushToken(String token) async {
-    await _call(() => _dio.post<dynamic>('/api/devices/me/push-token', data: {
-      'token': token,
-    }));
+    await _call(
+      () => _dio.post<dynamic>(
+        '/api/devices/me/push-token',
+        data: {'token': token},
+      ),
+    );
   }
 
   // --- Registration endpoints ---
 
   Future<Map<String, dynamic>> processChallenge(String challengePayload) async {
-    final response = await _call(() => _dio.post<dynamic>(
-      '/api/registrations/process-challenge',
-      data: {'challengePayload': challengePayload},
-    ));
+    final response = await _call(
+      () => _dio.post<dynamic>(
+        '/api/registrations/process-challenge',
+        data: {'challengePayload': challengePayload},
+      ),
+    );
+    if (response.statusCode != 200) throw const ServerException();
     return response.data as Map<String, dynamic>;
   }
 
   Future<List<Map<String, dynamic>>> getRegisteredApps() async {
-    final response = await _call(() => _dio.get<dynamic>('/api/registrations/apps'));
+    final response = await _call(
+      () => _dio.get<dynamic>('/api/registrations/apps'),
+    );
+    if (response.statusCode != 200) throw const ServerException();
     return (response.data as List).cast<Map<String, dynamic>>();
   }
 
   Future<void> revokeApp(String id) async {
-    await _call(() => _dio.delete<dynamic>('/api/registrations/apps/$id'));
+    final response = await _call(
+      () => _dio.delete<dynamic>('/api/registrations/apps/$id'),
+    );
+    if (response.statusCode != 204) throw const ServerException();
   }
 
   // --- Rules endpoints ---
@@ -109,12 +139,19 @@ class TypedApiClient {
   }
 
   Future<Map<String, dynamic>> createRule(Map<String, dynamic> ruleData) async {
-    final response = await _call(() => _dio.post<dynamic>('/api/rules', data: ruleData));
+    final response = await _call(
+      () => _dio.post<dynamic>('/api/rules', data: ruleData),
+    );
     return response.data as Map<String, dynamic>;
   }
 
-  Future<Map<String, dynamic>> updateRule(String id, Map<String, dynamic> ruleData) async {
-    final response = await _call(() => _dio.put<dynamic>('/api/rules/$id', data: ruleData));
+  Future<Map<String, dynamic>> updateRule(
+    String id,
+    Map<String, dynamic> ruleData,
+  ) async {
+    final response = await _call(
+      () => _dio.put<dynamic>('/api/rules/$id', data: ruleData),
+    );
     return response.data as Map<String, dynamic>;
   }
 
@@ -123,33 +160,51 @@ class TypedApiClient {
   }
 
   Future<void> reorderRules(List<String> ruleIds) async {
-    await _call(() => _dio.put<dynamic>('/api/rules/reorder', data: {'ruleIds': ruleIds}));
+    await _call(
+      () => _dio.put<dynamic>('/api/rules/reorder', data: {'ruleIds': ruleIds}),
+    );
   }
 
   // --- History endpoints ---
 
-  Future<Map<String, dynamic>> getHistory({required int page, required int pageSize}) async {
-    final response = await _call(() => _dio.get<dynamic>(
-      '/api/history',
-      queryParameters: {'page': page, 'pageSize': pageSize},
-    ));
+  Future<Map<String, dynamic>> getHistory({
+    required int page,
+    required int pageSize,
+  }) async {
+    final response = await _call(
+      () => _dio.get<dynamic>(
+        '/api/history',
+        queryParameters: {'page': page, 'pageSize': pageSize},
+      ),
+    );
     return response.data as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> getHistoryDetail(String id) async {
-    final response = await _call(() => _dio.get<dynamic>('/api/history/$id'));
+    final response = await _call(
+      () => _dio.get<dynamic>('/api/history/${Uri.encodeComponent(id)}'),
+    );
+    if (response.statusCode != 200) throw const ServerException();
     return response.data as Map<String, dynamic>;
   }
 
   // --- Notification preferences ---
 
   Future<List<Map<String, dynamic>>> getNotificationPreferences() async {
-    final response = await _call(() => _dio.get<dynamic>('/api/notification-preferences'));
+    final response = await _call(
+      () => _dio.get<dynamic>('/api/notification-preferences'),
+    );
     return (response.data as List).cast<Map<String, dynamic>>();
   }
 
-  Future<void> updateNotificationPreference(String appId, Map<String, dynamic> data) async {
-    await _call(() => _dio.put<dynamic>('/api/notification-preferences/$appId', data: data));
+  Future<void> updateNotificationPreference(
+    String appId,
+    Map<String, dynamic> data,
+  ) async {
+    await _call(
+      () =>
+          _dio.put<dynamic>('/api/notification-preferences/$appId', data: data),
+    );
   }
 
   // --- User profile ---

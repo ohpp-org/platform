@@ -75,6 +75,10 @@ public sealed class DeviceTokenRepository : IDeviceTokenRepository
         // a revoked device or roll back a newer session during push cleanup.
         if (_db.Entry(device).State == EntityState.Detached)
             throw new InvalidOperationException("A tracked device is required.");
+        // A concurrent publication using the old token may have filled a
+        // previously null algorithm. Always suspend it atomically on relink.
+        if (_db.Entry(device).Property(d => d.DeviceToken).IsModified)
+            _db.Entry(device).Property(d => d.KeyAlgorithm).IsModified = true;
         await _db.SaveChangesAsync(cancellationToken);
     }
 

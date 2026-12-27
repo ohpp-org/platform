@@ -12,10 +12,10 @@ class Receipt {
   String get question =>
       field('actionSummary') ?? field('summary') ?? 'Question unavailable';
   String get service => field('appId') ?? 'Unknown service';
-  String? get reference => field('requestId') ?? field('id');
+  String? get reference => field('requestId');
   String get status => field('status')?.toLowerCase() ?? 'unknown';
   String get statusLabel => switch (status) {
-    'resolved' || 'auto' => 'Resolved',
+    'resolved' || 'auto' => 'Answer recorded',
     'expired' => 'Expired',
     'cancelled' => 'Cancelled',
     'pending' => 'Pending',
@@ -30,10 +30,35 @@ class Receipt {
         field('resolutionMethod')?.toLowerCase() == 'delegated' ||
         item['requiresDevice'] == true ||
         item['masked'] == true ||
-        (type != null && type != 'select' && type != 'multiselect')) {
+        (type != 'select' && type != 'multiselect')) {
       return null;
     }
     return field('answerSummary');
+  }
+
+  Map<String, dynamic> safeFields({bool includeEvidence = false}) {
+    final hidden = item['requiresDevice'] == true || item['masked'] == true;
+    return {
+      for (final key in [
+        'id',
+        'requestId',
+        'userId',
+        'appRegistrationId',
+        'appId',
+        'appName',
+        'type',
+        'status',
+        'resolutionMethod',
+        'createdAt',
+        'resolvedAt',
+        'timestamp',
+        'ruleName',
+      ])
+        if (field(key) != null) key: field(key),
+      'actionSummary': hidden ? 'Question hidden' : question,
+      if (answer case final label?) 'answerSummary': label,
+      if (includeEvidence && evidence != null) 'attestationPayload': evidence,
+    };
   }
 
   String? get evidence => answer == null ? null : field('attestationPayload');

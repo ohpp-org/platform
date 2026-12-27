@@ -90,7 +90,21 @@ public sealed class DeviceController : OhppControllerBase
     public async Task<IActionResult> GetPending()
     {
         var requests = await _pendingRepo.GetPendingByUserIdAsync(UserId);
-        return Ok(requests.Select(DeviceParticipationRequestMapper.Map).ToList());
+        // A replacement key on the same installation is a different enrolment.
+        var deviceId = Principal!.DeviceId!.Value;
+        var device = requests.Any(request => request.RequiresDevice)
+            ? await _deviceRepo.GetByIdAsync(deviceId)
+            : null;
+        return Ok(requests
+            .Where(request => request.DelegatedToUserId is null &&
+                (!request.RequiresDevice ||
+                    (device is { IsActive: true, KeyAlgorithm: "ES256", DeviceType: "ios" or "cli" }
+                    && device.UserId == UserId && request.UserId == UserId
+                    && device.Id == deviceId && device.Id == request.RequiredDeviceId
+                    && device.DeviceType == (request.RequiredDeviceType ?? "ios")
+                    && !string.IsNullOrWhiteSpace(device.PublicKey)
+                    && device.PublicKey == request.RequiredDevicePublicKey)))
+            .Select(DeviceParticipationRequestMapper.Map).ToList());
     }
 
     [HttpPost("attestations", Name = "SubmitDeviceAttestation")]

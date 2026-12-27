@@ -28,12 +28,12 @@ public class NotificationServiceTests
         _sut = new NotificationService(_channel, _deviceRepo, _pushSender);
     }
 
-    private PendingRequest CreatePendingRequest() => new()
+    private PendingRequest CreatePendingRequest(bool requiresDevice = false) => new()
     {
         Id = Guid.NewGuid(),
         AppRegistrationId = Guid.NewGuid(),
         UserId = _userId,
-        Status = "Pending",
+        Status = "Pending", RequiresDevice = requiresDevice,
         RequestPayload = "{}",
         AppId = "bank.test",
         ActionSummary = "Approve transfer of $100",
@@ -52,6 +52,18 @@ public class NotificationServiceTests
         IsActive = true,
         RegisteredAt = DateTimeOffset.UtcNow,
     };
+
+    [Fact]
+    public async Task ProtectedContent_OnlySignalsAnAuthenticatedRefresh()
+    {
+        _deviceRepo.GetActiveByUserIdAsync(_userId, Arg.Any<CancellationToken>()).Returns([CreateDevice()]);
+        await _sut.NotifyNewRequestAsync(_userId, CreatePendingRequest(requiresDevice: true));
+
+        await _channel.Received(1).NotifyDevicesAsync(
+            _userId, "pending_changed", "{}", Arg.Any<CancellationToken>());
+        Assert.Single(_channel.ReceivedCalls());
+        Assert.Empty(_pushSender.ReceivedCalls());
+    }
 
     // --- Happy path ---
 

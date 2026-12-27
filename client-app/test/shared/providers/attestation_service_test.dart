@@ -1,7 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:ohpp_client/core/api/typed_api_client.dart';
 import 'package:ohpp_client/core/auth/biometric_service.dart';
 import 'package:ohpp_client/core/crypto/real_crypto_service.dart';
@@ -36,46 +35,82 @@ void main() {
   });
 
   ParticipationRequest request({DateTime? expiry}) => ParticipationRequest(
-        requestId: 'r1',
-        appId: 'bank.demo',
-        summary: 'Approve payment',
-        type: RequestType.select,
-        receivedAt: DateTime.now().toUtc(),
-        expiry: expiry,
-      );
+    requestId: 'r1',
+    appId: 'bank.demo',
+    summary: 'Approve payment',
+    type: RequestType.select,
+    receivedAt: DateTime.now().toUtc(),
+    expiry: expiry,
+  );
 
   const decision = AttestationDecision(selectedOption: 'approve');
 
   test('expired request fails fast with a clear message (Bug 3)', () async {
     final expired = request(
-        expiry: DateTime.now().toUtc().subtract(const Duration(minutes: 1)));
+      expiry: DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+    );
 
     final result = await service.submit(expired, decision);
 
     expect(result.success, isFalse);
     expect(result.error, isNotNull);
-    expect(result.error!.toLowerCase(), contains('expired'),
-        reason: 'expired requests must say so, not "Validation failed"');
+    expect(
+      result.error!.toLowerCase(),
+      contains('expired'),
+      reason: 'expired requests must say so, not "Validation failed"',
+    );
   });
 
   test('expired request does NOT prompt biometric or hit the API', () async {
     final expired = request(
-        expiry: DateTime.now().toUtc().subtract(const Duration(minutes: 1)));
+      expiry: DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+    );
 
     await service.submit(expired, decision);
 
-    expect(bio.authCalls, 0, reason: 'no biometric prompt for an expired request');
-    expect(dio.postPaths, isEmpty, reason: 'no attestation POST for an expired request');
+    expect(
+      bio.authCalls,
+      0,
+      reason: 'no biometric prompt for an expired request',
+    );
+    expect(
+      dio.postPaths,
+      isEmpty,
+      reason: 'no attestation POST for an expired request',
+    );
   });
 
   test('a still-valid request proceeds to submit', () async {
     final valid = request(
-        expiry: DateTime.now().toUtc().add(const Duration(minutes: 10)));
+      expiry: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+    );
 
     final result = await service.submit(valid, decision);
 
     expect(result.success, isTrue);
     expect(dio.postPaths, contains('/api/devices/me/attestations'));
+  });
+
+  test('checks the reviewed request again after authentication', () async {
+    var current = true;
+    final guarded = AttestationService(
+      ruleEngine: RuleEngine(),
+      biometricService: BiometricService(provider: bio),
+      attestationBuilder: AttestationBuilder(cryptoService: _FakeCrypto()),
+      api: TypedApiClient(dio: dio),
+      getDeviceId: () async {
+        current = false;
+        return 'phone';
+      },
+      getRules: () => const [],
+    );
+    final result = await guarded.submit(
+      request(),
+      decision,
+      isCurrent: () => current,
+    );
+    expect(result.success, isFalse);
+    expect(dio.postPaths, isEmpty);
   });
 
   group('provider-required device', () {
@@ -105,26 +140,31 @@ void main() {
       service = AttestationService(
         ruleEngine: RuleEngine(),
         biometricService: BiometricService(provider: bio),
-        attestationBuilder:
-            AttestationBuilder(cryptoService: RealCryptoService()),
+        attestationBuilder: AttestationBuilder(
+          cryptoService: RealCryptoService(),
+        ),
         api: TypedApiClient(dio: dio),
         getDeviceId: () async => 'device-123',
-        getRules: () => throw StateError('Protected requests bypass local rules'),
+        getRules:
+            () => throw StateError('Protected requests bypass local rules'),
       );
     });
 
     tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
-    test('signs once through Face ID before posting a direct response', () async {
-      mockSigning();
+    test(
+      'signs once through Face ID before posting a direct response',
+      () async {
+        mockSigning();
 
-      final result = await service.submit(protectedRequest, decision);
+        final result = await service.submit(protectedRequest, decision);
 
-      expect(result.success, isTrue);
-      expect(methods, ['signWithFaceId']);
-      expect(bio.authCalls, 0);
-      expect(dio.postPaths, ['/api/devices/me/attestations']);
-    });
+        expect(result.success, isTrue);
+        expect(methods, ['signWithFaceId']);
+        expect(bio.authCalls, 0);
+        expect(dio.postPaths, ['/api/devices/me/attestations']);
+      },
+    );
 
     for (final code in [
       'USER_CANCELLED',
@@ -150,6 +190,15 @@ void main() {
       expect(dio.postPaths, isEmpty);
     });
 
+    test('a missing ordinary signing key cannot silently replace it', () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methods.add(call.method);
+        throw PlatformException(code: 'KEY_NOT_FOUND');
+      });
+      await expectLater(RealCryptoService().sign('draft'), throwsA(anything));
+      expect(methods, ['sign']);
+    });
+
     test('an ordinary-only signer cannot sign a protected request', () async {
       service = AttestationService(
         ruleEngine: RuleEngine(),
@@ -173,42 +222,59 @@ void main() {
   // pins the ConnectivityException -> OfflineQueueManager.enqueue branch that
   // the expired-request tests never exercised.
   group('offline queueing', () {
-    test('connectivity error queues the attestation instead of failing',
-        () async {
-      final store = _FakeQueueStore();
-      final offlineDio = _OfflineDio();
-      final offlineService = AttestationService(
-        ruleEngine: RuleEngine(),
-        biometricService: BiometricService(provider: _RecordingBiometricProvider()),
-        attestationBuilder: AttestationBuilder(cryptoService: _FakeCrypto()),
-        api: TypedApiClient(dio: offlineDio),
-        offlineQueue: OfflineQueueManager(
-          store: store,
-          submitter: _NeverSubmitter(),
-        ),
-        getDeviceId: () async => 'device-123',
-        getRules: () => const [],
-      );
+    test(
+      'connectivity error queues the attestation instead of failing',
+      () async {
+        final store = _FakeQueueStore();
+        final offlineDio = _OfflineDio();
+        final offlineService = AttestationService(
+          ruleEngine: RuleEngine(),
+          biometricService: BiometricService(
+            provider: _RecordingBiometricProvider(),
+          ),
+          attestationBuilder: AttestationBuilder(cryptoService: _FakeCrypto()),
+          api: TypedApiClient(dio: offlineDio),
+          offlineQueue: OfflineQueueManager(
+            store: store,
+            submitter: _NeverSubmitter(),
+          ),
+          getDeviceId: () async => 'device-123',
+          getRules: () => const [],
+        );
 
-      final valid = request(
-          expiry: DateTime.now().toUtc().add(const Duration(minutes: 10)));
+        final valid = request(
+          expiry: DateTime.now().toUtc().add(const Duration(minutes: 10)),
+        );
 
-      final result = await offlineService.submit(valid, decision);
+        final result = await offlineService.submit(valid, decision);
 
-      expect(result.success, isTrue,
-          reason: 'offline must not surface as a user-facing failure');
-      expect(result.queued, isTrue,
-          reason: 'the attestation must be queued for later delivery');
-      expect(await store.getPendingCount(), 1,
-          reason: 'exactly one attestation should be in the offline queue');
-    });
+        expect(
+          result.success,
+          isTrue,
+          reason: 'offline must not surface as a user-facing failure',
+        );
+        expect(
+          result.queued,
+          isTrue,
+          reason: 'the attestation must be queued for later delivery',
+        );
+        expect(
+          await store.getPendingCount(),
+          1,
+          reason: 'exactly one attestation should be in the offline queue',
+        );
+      },
+    );
   });
 }
 
 class _RecordingBiometricProvider implements BiometricProvider {
   int authCalls = 0;
   @override
-  Future<bool> authenticate({required String reason, required bool biometricOnly}) async {
+  Future<bool> authenticate({
+    required String reason,
+    required bool biometricOnly,
+  }) async {
     authCalls++;
     return true;
   }
@@ -233,25 +299,36 @@ class _RecordingDio implements DioInterface {
   final List<String> postPaths = [];
 
   Response<T> _ok<T>(String path) => Response<T>(
-        requestOptions: RequestOptions(path: path),
-        statusCode: 200,
-        data: <String, dynamic>{} as T,
-      );
+    requestOptions: RequestOptions(path: path),
+    statusCode: 200,
+    data: <String, dynamic>{'attestation': 'provider record'} as T,
+  );
 
   @override
-  Future<Response<T>> get<T>(String path,
-      {Map<String, dynamic>? queryParameters, Options? options}) async {
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async {
     throw UnimplementedError();
   }
 
   @override
-  Future<Response<T>> post<T>(String path, {Object? data, Options? options}) async {
+  Future<Response<T>> post<T>(
+    String path, {
+    Object? data,
+    Options? options,
+  }) async {
     postPaths.add(path);
     return _ok<T>(path);
   }
 
   @override
-  Future<Response<T>> put<T>(String path, {Object? data, Options? options}) async {
+  Future<Response<T>> put<T>(
+    String path, {
+    Object? data,
+    Options? options,
+  }) async {
     throw UnimplementedError();
   }
 
@@ -265,7 +342,11 @@ class _RecordingDio implements DioInterface {
 /// TypedApiClient maps to ConnectivityException (the offline trigger).
 class _OfflineDio implements DioInterface {
   @override
-  Future<Response<T>> post<T>(String path, {Object? data, Options? options}) async {
+  Future<Response<T>> post<T>(
+    String path, {
+    Object? data,
+    Options? options,
+  }) async {
     throw DioException(
       requestOptions: RequestOptions(path: path),
       type: DioExceptionType.connectionError,
@@ -274,12 +355,17 @@ class _OfflineDio implements DioInterface {
   }
 
   @override
-  Future<Response<T>> get<T>(String path,
-          {Map<String, dynamic>? queryParameters, Options? options}) async =>
-      throw UnimplementedError();
+  Future<Response<T>> get<T>(
+    String path, {
+    Map<String, dynamic>? queryParameters,
+    Options? options,
+  }) async => throw UnimplementedError();
   @override
-  Future<Response<T>> put<T>(String path, {Object? data, Options? options}) async =>
-      throw UnimplementedError();
+  Future<Response<T>> put<T>(
+    String path, {
+    Object? data,
+    Options? options,
+  }) async => throw UnimplementedError();
   @override
   Future<Response<T>> delete<T>(String path, {Options? options}) async =>
       throw UnimplementedError();

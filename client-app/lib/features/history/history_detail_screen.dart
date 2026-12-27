@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
+
 import 'receipt.dart';
 
 class HistoryDetailScreen extends StatelessWidget {
@@ -90,12 +92,25 @@ class HistoryDetailScreen extends StatelessWidget {
                   transaction,
                   key: const Key('detail-transaction'),
                 ),
+              info('Provider', providerLabel),
               if (receipt.created case final created?)
                 info('Received', created),
               if (receipt.field('deviceName') case final device?)
                 info('Device', device),
-              if (receipt.reference case final reference?)
-                info('Reference', reference),
+              if (receipt.reference case final reference?) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Reference',
+                  style: text.labelLarge?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SelectableText(
+                  reference,
+                  style: text.bodyMedium?.copyWith(fontFamily: 'monospace'),
+                ),
+              ],
               if (receipt.evidence case final payload?) ...[
                 const SizedBox(height: 12),
                 ExpansionTile(

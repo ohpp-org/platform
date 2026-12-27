@@ -1,9 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
 import 'package:ohpp_client/core/api/api_exceptions.dart';
 import 'package:ohpp_client/core/api/typed_api_client.dart';
-import 'package:ohpp_client/core/observability/analytics_sink.dart';
 import 'package:ohpp_client/core/auth/biometric_service.dart';
+import 'package:ohpp_client/core/observability/analytics_sink.dart';
 import 'package:ohpp_client/features/pending/attestation_builder.dart';
 import 'package:ohpp_client/features/pending/offline_queue_manager.dart';
 import 'package:ohpp_client/features/rules/rule_engine.dart';
@@ -30,6 +29,7 @@ class AttestationService {
   final AttestationBuilder _attestationBuilder;
   final TypedApiClient _api;
   final OfflineQueueManager? _offlineQueue;
+  final bool _authenticatesWhileSigning;
   final AnalyticsSink _analytics;
   final Future<String?> Function() getDeviceId;
   final List<ParticipationRule> Function() getRules;
@@ -42,37 +42,46 @@ class AttestationService {
     required this.getDeviceId,
     required this.getRules,
     OfflineQueueManager? offlineQueue,
+    bool authenticatesWhileSigning = false,
     AnalyticsSink analytics = const NoopAnalyticsSink(),
-  })  : _ruleEngine = ruleEngine,
-        _biometricService = biometricService,
-        _attestationBuilder = attestationBuilder,
-        _api = api,
-        _offlineQueue = offlineQueue,
-        _analytics = analytics;
+  }) : _ruleEngine = ruleEngine,
+       _biometricService = biometricService,
+       _attestationBuilder = attestationBuilder,
+       _api = api,
+       _authenticatesWhileSigning = authenticatesWhileSigning,
+       _offlineQueue = offlineQueue,
+       _analytics = analytics;
 
   /// Submit an attestation for the given request and decision.
   Future<SubmitResult> submit(
     ParticipationRequest request,
-    AttestationDecision decision,
-  ) async {
+    AttestationDecision decision, {
+    bool Function()? isCurrent,
+    Future<void> Function()? beforePost,
+  }) async {
+    bool current() =>
+        (isCurrent?.call() ?? true) &&
+        (request.expiry?.isAfter(DateTime.now()) ?? true);
+    const stale = SubmitResult(success: false, error: 'Review changed');
+
     // 0. Reject an already-expired request before doing anything else. The
     // resolver rejects a decision whose timestamp is after the request's
     // expiry (HTTP 400 -> "Validation failed"), which is confusing after a
     // successful biometric. Fail fast, clearly, and don't prompt/sign/submit.
     final expiry = request.expiry;
-    if (expiry != null &&
-        !expiry.toUtc().isAfter(DateTime.now().toUtc())) {
-      await _analytics.capture(AnalyticsEvent.errorShown, properties: {
-        'request_type': request.type.name,
-        'reason': 'expired',
-      });
+    if (expiry != null && !expiry.toUtc().isAfter(DateTime.now().toUtc())) {
+      await _analytics.capture(
+        AnalyticsEvent.errorShown,
+        properties: {'request_type': request.type.name, 'reason': 'expired'},
+      );
       return const SubmitResult(
         success: false,
         error: 'This request has expired and can no longer be answered.',
       );
     }
 
-    if (!request.requiresDevice) {
+    if (!current()) return stale;
+    if (!request.requiresDevice && !_authenticatesWhileSigning) {
       final ruleResult = _ruleEngine.evaluate(request, getRules());
       final authResult = await _biometricService.authenticate(
         level: ruleResult.authLevel,
@@ -80,9 +89,10 @@ class AttestationService {
       if (authResult != AuthResult.success) {
         return SubmitResult(
           success: false,
-          error: authResult == AuthResult.cancelled
-              ? 'Authentication cancelled'
-              : 'Authentication failed',
+          error:
+              authResult == AuthResult.cancelled
+                  ? 'Authentication cancelled'
+                  : 'Authentication failed',
         );
       }
     }
@@ -90,7 +100,8 @@ class AttestationService {
     final SignedAttestation signed;
     try {
       final deviceId = await getDeviceId();
-      if (request.requiresDevice && (deviceId == null || deviceId.isEmpty)) {
+      if (!current()) return stale;
+      if (deviceId == null || deviceId.isEmpty) {
         return const SubmitResult(
           success: false,
           error: 'This request requires an enrolled iPhone with Face ID.',
@@ -98,7 +109,7 @@ class AttestationService {
       }
       signed = await _attestationBuilder.build(
         requestId: request.requestId,
-        deviceId: deviceId ?? 'unregistered',
+        deviceId: deviceId,
         decision: decision,
         type: request.type,
         requiresDevice: request.requiresDevice,
@@ -106,14 +117,23 @@ class AttestationService {
     } on AttestationValidationError catch (e) {
       return SubmitResult(success: false, error: e.message);
     } on CryptoSigningError catch (e) {
-      return SubmitResult(success: false, error: 'Signing failed: ${e.message}');
+      return SubmitResult(
+        success: false,
+        error: 'Signing failed: ${e.message}',
+      );
     }
+
+    if (!current()) return stale;
+    try {
+      await beforePost?.call();
+    } catch (_) {
+      return stale;
+    }
+    if (!current()) return stale;
 
     // Analytics properties carry only the non-PII request type - never the
     // decision content (which can hold free-text / signature data).
-    final baseProps = <String, Object>{
-      'request_type': request.type.name,
-    };
+    final baseProps = <String, Object>{'request_type': request.type.name};
     try {
       await _api.submitAttestation(
         requestId: signed.requestId,
@@ -121,33 +141,53 @@ class AttestationService {
         deviceSignature: signed.deviceSignature,
       );
       // Analytics: the user responded to a request (no PII in properties).
-      await _analytics.capture(AnalyticsEvent.requestResponded, properties: baseProps);
+      await _analytics.capture(
+        AnalyticsEvent.requestResponded,
+        properties: baseProps,
+      );
       return const SubmitResult(success: true);
     } on ConnectivityException {
       // Offline: queue for later delivery
-      if (_offlineQueue != null) {
+      if (_offlineQueue != null &&
+          !request.requiresDevice &&
+          beforePost == null) {
         await _offlineQueue.enqueue(signed, expiresAt: request.expiry);
-        await _analytics.capture(AnalyticsEvent.requestResponded,
-            properties: {...baseProps, 'queued': true});
+        await _analytics.capture(
+          AnalyticsEvent.requestResponded,
+          properties: {...baseProps, 'queued': true},
+        );
         return const SubmitResult(success: true, queued: true);
       }
-      await _analytics.capture(AnalyticsEvent.errorShown,
-          properties: {...baseProps, 'reason': 'no_network'});
+      await _analytics.capture(
+        AnalyticsEvent.errorShown,
+        properties: {...baseProps, 'reason': 'no_network'},
+      );
       return const SubmitResult(success: false, error: 'No network connection');
     } on AlreadyResolvedException {
-      await _analytics.capture(AnalyticsEvent.errorShown,
-          properties: {...baseProps, 'reason': 'already_resolved'});
-      return const SubmitResult(success: false, error: 'Already resolved by another device');
+      await _analytics.capture(
+        AnalyticsEvent.errorShown,
+        properties: {...baseProps, 'reason': 'already_resolved'},
+      );
+      return const SubmitResult(
+        success: false,
+        error: 'Already resolved by another device',
+      );
     } on ApiException catch (e) {
       // Other API errors: try to queue
-      if (_offlineQueue != null) {
+      if (_offlineQueue != null &&
+          !request.requiresDevice &&
+          beforePost == null) {
         await _offlineQueue.enqueue(signed, expiresAt: request.expiry);
-        await _analytics.capture(AnalyticsEvent.requestResponded,
-            properties: {...baseProps, 'queued': true});
+        await _analytics.capture(
+          AnalyticsEvent.requestResponded,
+          properties: {...baseProps, 'queued': true},
+        );
         return const SubmitResult(success: true, queued: true);
       }
-      await _analytics.capture(AnalyticsEvent.errorShown,
-          properties: {...baseProps, 'reason': 'api_error'});
+      await _analytics.capture(
+        AnalyticsEvent.errorShown,
+        properties: {...baseProps, 'reason': 'api_error'},
+      );
       return SubmitResult(success: false, error: e.message);
     }
   }

@@ -33,11 +33,13 @@ void main() {
   }) {
     return {
       'id': id,
+      'requestId': id,
       'appId': appId,
       'appName': appName,
       'summary': summary,
       'description': description,
       'status': status,
+      'type': 'Select',
       'answerSummary': decision,
       'ruleName': ruleName,
       'timestamp': timestamp,
@@ -64,6 +66,7 @@ void main() {
               'requestId': 'req-1',
               'appId': 'repair.test',
               'actionSummary': 'Visit day?',
+              'type': 'Select',
               'answerSummary': 'Friday',
               'createdAt': '2026-01-04T10:00:00Z',
               'resolvedAt': '2026-01-04T10:01:00Z',
@@ -76,6 +79,8 @@ void main() {
         expect(find.text('Visit day?'), findsOneWidget);
         expect(find.text('Friday'), findsOneWidget);
         expect(find.text('Direct from device'), findsOneWidget);
+        expect(find.text('Answer recorded'), findsOneWidget);
+        expect(find.byType(SelectableText), findsOneWidget);
         expect(find.text('req-1'), findsOneWidget);
         expect(find.textContaining('receipt is unconfirmed'), findsOneWidget);
         expect(find.textContaining('internal data'), findsNothing);

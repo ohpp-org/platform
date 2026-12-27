@@ -70,7 +70,7 @@ class CryptoChannel {
             result([
                 "publicKey": existingKey,
                 "keyRef": "dev.ohpp.client.signing",
-                "storageLevel": detectStorageLevel()
+                "storageLevel": "secureEnclave"
             ])
             return
         }
@@ -91,7 +91,7 @@ class CryptoChannel {
             return
         }
 
-        var attributes: [String: Any] = [
+        let attributes: [String: Any] = [
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
             kSecAttrKeySizeInBits as String: 256,
             kSecAttrTokenID as String: kSecAttrTokenIDSecureEnclave,
@@ -103,17 +103,11 @@ class CryptoChannel {
         ]
 
         guard let privateKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
-            // Secure Enclave might not be available (simulator), fall back to software
-            attributes.removeValue(forKey: kSecAttrTokenID as String)
-            guard let softwareKey = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
-                result(FlutterError(
-                    code: "KEY_GENERATION_FAILED",
-                    message: error?.takeRetainedValue().localizedDescription ?? "Key generation failed",
-                    details: nil
-                ))
-                return
-            }
-            returnKeyResult(privateKey: softwareKey, result: result)
+            result(FlutterError(
+                code: "KEY_GENERATION_FAILED",
+                message: error?.takeRetainedValue().localizedDescription ?? "Secure Enclave unavailable",
+                details: nil
+            ))
             return
         }
 
@@ -143,7 +137,7 @@ class CryptoChannel {
         result([
             "publicKey": pem,
             "keyRef": "dev.ohpp.client.signing",
-            "storageLevel": detectStorageLevel()
+            "storageLevel": "secureEnclave"
         ])
     }
 
@@ -174,7 +168,7 @@ class CryptoChannel {
         context.evaluatePolicy(policy, localizedReason: "Confirm your response with Face ID") { success, error in
             DispatchQueue.main.async {
                 defer { context.invalidate() }
-                guard success else {
+                guard success, UIApplication.shared.applicationState != .background else {
                     let code = (error as? LAError)?.code
                     let cancelled = code == .userCancel || code == .appCancel || code == .systemCancel
                     result(FlutterError(code: cancelled ? "USER_CANCELLED" : "FACE_ID_UNAVAILABLE",
@@ -233,24 +227,11 @@ class CryptoChannel {
     // MARK: - Storage Level
 
     private func getStorageLevel(result: @escaping FlutterResult) {
-        result(["storageLevel": detectStorageLevel()])
-    }
-
-    private func detectStorageLevel() -> String {
-        // Check if Secure Enclave is available
-        let context = LAContext()
-        var canEvaluate = false
-        if #available(iOS 11.0, *) {
-            canEvaluate = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        guard (try? lookupPrivateKey(readOnly: true)) != nil else {
+            result(FlutterError(code: "KEY_UNAVAILABLE", message: "Device key unavailable", details: nil))
+            return
         }
-
-        // Secure Enclave is available on all devices with Touch ID or Face ID (A7+)
-        // On simulator, it's not available
-        #if targetEnvironment(simulator)
-        return "software"
-        #else
-        return "secureEnclave"
-        #endif
+        result(["storageLevel": "secureEnclave"])
     }
 
     // MARK: - Delete Key
@@ -314,7 +295,15 @@ class CryptoChannel {
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let item else { throw LookupError.unavailable }
-        return (item as! SecKey)
+        // An older software key may have the same tag. Keep it untouched,
+        // but never mistake it for a missing key or an eligible enrolment.
+        let key = item as! SecKey
+        guard let attributes = SecKeyCopyAttributes(key) as? [String: Any],
+              attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
+              attributes[kSecAttrKeyClass as String] as? String == kSecAttrKeyClassPrivate as String else {
+            throw LookupError.unavailable
+        }
+        return key
     }
 
     // MARK: - Wire-format encoding (match the resolver's ES256 verifier)

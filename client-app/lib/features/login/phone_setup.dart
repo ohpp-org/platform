@@ -50,7 +50,7 @@ class PhoneSetup extends ConsumerWidget {
                     ),
                   ] else ...[
                     Text(
-                      'Signed in as ${session.email ?? ''} · $providerOrigin',
+                      'Signed in as ${session.email ?? ''} · $providerLabel',
                     ),
                     const SizedBox(height: 12),
                     if (checking || failed) ...[
@@ -58,8 +58,8 @@ class PhoneSetup extends ConsumerWidget {
                         checking
                             ? 'Checking this $phone…'
                             : activationFailed
-                            ? 'Setup didn’t finish. Check this $phone before trying again.'
-                            : 'Couldn’t check this $phone. Check your connection and try again.',
+                            ? 'Setup didn’t finish. Check that this $phone supports a hardware key and has biometrics turned on.'
+                            : 'Couldn’t check this $phone. Check your connection and device key. If the problem continues, contact your provider.',
                         style: theme.textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 18),

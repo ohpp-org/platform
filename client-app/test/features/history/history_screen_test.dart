@@ -61,6 +61,7 @@ void main() {
               {
                 'status': 'Resolved',
                 'actionSummary': 'First visit',
+                'type': 'Select',
                 'answerSummary': 'Friday',
               },
               {
@@ -98,6 +99,7 @@ void main() {
             {
               'status': 'Resolved',
               'actionSummary': 'Visit day?',
+              'type': 'Select',
               'resolutionMethod': 'AutoApproved',
             },
             {
@@ -461,6 +463,7 @@ class _HistoryApi implements TypedApiClient {
     'requestId': 'ref1',
     'appId': 'shop.test',
     'actionSummary': 'Visit day?',
+    'type': 'Select',
     'status': 'Resolved',
   };
   @override
