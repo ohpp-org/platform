@@ -1,3 +1,10 @@
+export const providerName = import.meta.env.VITE_PROVIDER_NAME?.trim() || window.location.host
+export const recordedMessage = 'Recorded by your provider. Check with the service for the outcome.'
+
+export function focusOnMount(node: HTMLElement | null) {
+  node?.focus()
+}
+
 export const surface = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6 dark:border-slate-700 dark:bg-slate-800'
 export const muted = 'text-sm leading-6 text-slate-600 dark:text-slate-300'
 export const primary = 'min-h-11 rounded-xl bg-[#184BEB] px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-700'

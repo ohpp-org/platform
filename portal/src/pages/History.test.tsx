@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, type HistoryEntry } from '../api/client'
@@ -18,10 +18,11 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 
 vi.mock('../api/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../api/client')>()
-  return { ...original, api: { ...original.api, getHistory: vi.fn() } }
+  return { ...original, api: { ...original.api, getHistory: vi.fn(), getHistoryDetail: vi.fn() } }
 })
 
 const getHistory = vi.mocked(api.getHistory)
+const detail = vi.mocked(api.getHistoryDetail)
 
 function entry(id: string, status = 'Resolved'): HistoryEntry {
   return {
@@ -47,6 +48,8 @@ function renderHistory() {
 describe('History', () => {
   beforeEach(() => {
     getHistory.mockReset()
+    detail.mockReset()
+    localStorage.clear()
     queryOverride.current = undefined
   })
 
@@ -98,22 +101,71 @@ describe('History', () => {
     ])
   })
 
-  it('History_PaginatesAndRefetchesTheSelectedPage', async () => {
-    getHistory.mockImplementation(async (page) => ({
-      items: [entry(page === 1 ? 'first' : 'second')],
-      totalCount: 21,
-      page,
-      pageSize: 20,
+  it.each([false, true])('opens the matching request after reconnect, across pages (reversed = %s)', async reversed => {
+    const same = entry('one')
+    const rows = [
+      { ...same, appRegistrationId: 'previous', answerSummary: 'Friday' },
+      { ...same, id: 'two', requestId: 'request-two', appRegistrationId: 'new', answerSummary: 'Saturday' },
+    ]
+    if (reversed) rows.reverse()
+    getHistory.mockImplementation(async (page = 1) => ({
+      items: [rows[page - 1]], totalCount: 21, page, pageSize: 20,
+    }))
+    detail.mockImplementation(async requestId => ({
+      ...rows.find(row => row.requestId === requestId)!, attestationPayload: 'signed evidence',
     }))
     const user = userEvent.setup()
     renderHistory()
-    expect(await screen.findByText('Action first')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Next' }))
-
-    expect(await screen.findByText('Action second')).toBeInTheDocument()
+    for (const row of rows) {
+      const card = await screen.findByTestId(`ohpp.history.card.${row.requestId}`)
+      const open = within(card).getByText('View this answer')
+      await user.click(open)
+      const dialog = within(screen.getByRole('dialog'))
+      expect(await dialog.findByText(row.answerSummary)).toBeVisible()
+      expect(dialog.getByText(row.requestId)).toBeVisible()
+      expect(dialog.getByText('bank.test')).toBeVisible()
+      expect(dialog.getByText('localhost')).toBeVisible()
+      expect(detail).toHaveBeenLastCalledWith(row.requestId)
+      expect(document.body).not.toHaveTextContent('signed evidence')
+      await user.click(dialog.getByText('Show evidence'))
+      expect(dialog.getByText('signed evidence')).toBeVisible()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(open).toHaveFocus())
+      if (row === rows[0]) await user.click(screen.getByRole('button', { name: 'Next' }))
+    }
     expect(getHistory).toHaveBeenLastCalledWith(2, 20)
   })
+
+  it.each(['requestId', 'appId', 'appRegistrationId', 'session', 'missing'])('rejects unrelated detail (%s)', async mismatch => {
+    const row = { ...entry('one'), appRegistrationId: 'previous' }
+    getHistory.mockResolvedValue({ items: [row], totalCount: 1, page: 1, pageSize: 20 })
+    let finish!: (value: HistoryEntry) => void
+    detail.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const user = userEvent.setup()
+    renderHistory()
+    await user.click(await screen.findByText('View this answer'))
+    if (mismatch === 'session') localStorage.setItem('ohpp_device_token', 'new-login')
+    await act(async () => finish(mismatch === 'missing' ? undefined! : {
+      ...row, [mismatch]: 'different', answerSummary: 'Wrong answer',
+    }))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(await dialog.findByRole('alert')).toBeVisible()
+    expect(document.body).not.toHaveTextContent('Wrong answer')
+  })
+
+  it.each([{ masked: true }, { requiresDevice: true }, { resolutionMethod: 'Delegated' }, { type: 'Text' }])(
+    'never displays a restricted summary or evidence for %j', async restrictions => {
+      const row = { ...entry('one'), ...restrictions, answerSummary: 'private value', attestationPayload: 'private proof' }
+      getHistory.mockResolvedValue({ items: [row], totalCount: 1, page: 1, pageSize: 20 })
+      detail.mockResolvedValue(row)
+      renderHistory()
+      await userEvent.click(await screen.findByText('View this answer'))
+      const dialog = within(screen.getByRole('dialog'))
+      expect(await dialog.findByText('Answer details unavailable here.')).toBeVisible()
+      expect(dialog.queryByText('Show evidence')).toBeNull()
+      expect(document.body).not.toHaveTextContent(/private (value|proof)/)
+    },
+  )
 
   it('History_FiltersByTextAndStatus', async () => {
     getHistory.mockResolvedValue({

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import type { components } from '../api/schema'
-import { field, muted, primary, secondary, timestamp } from './QuestionDetails'
+import { field, focusOnMount, muted, primary, providerName, secondary, timestamp } from './QuestionDetails'
 
 export type Answer = components['schemas']['WebResolveRequest']
 
@@ -37,11 +37,14 @@ const inputLabels = new Map([
   ['text', 'Your answer'], ['number', 'Number'], ['date', 'Date'], ['datetime', 'Date and time'],
 ])
 
-export function QuestionAnswer({ request, onSend, onClose }: {
+export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
   request: PendingRequest
+  children?: ReactNode
+  onEdit: () => void
   onSend: (answer: Answer) => void
   onClose: () => void
 }) {
+  const [reviewing, setReviewing] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [value, setValue] = useState('')
   const { appId, masked, placeholder, keyboard } = request
@@ -61,23 +64,8 @@ export function QuestionAnswer({ request, onSend, onClose }: {
     || (choice ? !options.length || new Set(options.map(option => option.key)).size !== options.length : !label)
   const close = <button type="button" className={secondary} data-testid="ohpp.pending.close" onClick={onClose}>Close without answering</button>
 
-  if (type === 'signature' && !request.delegatedToMe && !masked) {
-    return (
-      <div className="space-y-3">
-        <p className={muted}>
-          Acknowledge sends “acknowledged” to <bdi>{appId}</bdi> from this browser.
-          It doesn’t create a handwritten or device signature.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={primary} data-testid="ohpp.pending.signature.submit"
-            onClick={() => onSend({ value: 'acknowledged' })}>Acknowledge</button>
-          {close}
-        </div>
-      </div>
-    )
-  }
-
-  if (unsupported) {
+  const acknowledge = type === 'signature' && !request.delegatedToMe && !masked
+  if (unsupported && !acknowledge) {
     return (
       <div className="space-y-3">
         <p className={muted}>
@@ -93,11 +81,47 @@ export function QuestionAnswer({ request, onSend, onClose }: {
   const names = selected.map(key => options.find(option => option.key === key)?.label)
   const answer: Answer = choice
     ? multi ? { selectedOptions: selected } : { selectedOption: selected[0] }
-    : { value: instant?.toISOString() ?? value }
+    : { value: acknowledge ? 'acknowledged' : instant?.toISOString() ?? value }
+  const acknowledgement = (
+    <p className={muted}>
+      Acknowledge sends “acknowledged” to <bdi>{appId}</bdi> from this browser.
+      It doesn’t create a handwritten or device signature.
+    </p>
+  )
+  if (reviewing) {
+    const summary = choice ? names.join(', ') : instant ? timestamp(instant.getTime()) : value
+    return (
+      <div className="space-y-4">
+        <div className="space-y-2 rounded-xl bg-blue-50 p-4 dark:bg-blue-950/60">
+          <h3 tabIndex={-1} ref={focusOnMount} className="text-lg font-bold">Review your answer</h3>
+          {acknowledge ? acknowledgement : masked
+            ? <p>Answer hidden. Your provider and the service can read it.</p>
+            : <p dir="auto" className="whitespace-pre-wrap text-xl font-semibold">{summary}</p>}
+          <dl className="grid gap-2 pt-2 sm:grid-cols-2">
+            <div><dt>Send to</dt><dd><bdi>{appId}</bdi></dd></div>
+            <div><dt>Via your provider</dt><dd><bdi>{providerName}</bdi></dd></div>
+          </dl>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={secondary} onClick={() => {
+            setReviewing(false)
+            onEdit()
+          }}>Edit answer</button>
+          <button type="button" className={primary}
+            data-testid={`ohpp.pending.${choice || acknowledge ? type : 'input'}.submit`}
+            onClick={() => {
+              setReviewing(false)
+              onSend(answer)
+            }}>{acknowledge ? 'Acknowledge' : 'Send answer'}</button>
+          {close}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-4">
-      {choice ? (
+      {acknowledge ? acknowledgement : choice ? (
         <fieldset className="min-w-0 space-y-2">
           <legend className="mb-2 text-sm font-semibold">{multi ? 'Choose one or more' : 'Choose one answer'}</legend>
           {options.map(option => {
@@ -150,14 +174,14 @@ export function QuestionAnswer({ request, onSend, onClose }: {
       )}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <button
-          type="button" className={primary} disabled={choice ? !selected.length : !valid}
-          data-testid={`ohpp.pending.${choice ? type : 'input'}.submit`}
-          onClick={() => onSend(answer)}
+          type="button" className={primary} disabled={choice ? !selected.length : !acknowledge && !valid}
+          data-testid="ohpp.pending.review" onClick={() => setReviewing(true)}
         >
-          Send {names.length ? <>‘<bdi>{names.join(', ')}</bdi>’</> : 'answer'} to <bdi>{appId}</bdi>
+          Review answer
         </button>
         {close}
       </div>
+      {children}
     </div>
   )
 }

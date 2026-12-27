@@ -1,5 +1,5 @@
 import createClient from 'openapi-fetch'
-import type { paths } from './schema'
+import type { components, paths } from './schema'
 import { ensureFreshToken, getAccessToken, refreshOrSignIn, sessionId } from '../auth/token'
 
 /**
@@ -80,27 +80,7 @@ export interface CreateDeviceResponse {
   deviceToken: string
 }
 
-export interface HistoryEntry {
-  answerSummary?: string | null
-  id: string
-  requestId: string
-  appId: string
-  appName: string
-  actionSummary: string
-  type: string
-  category: string | null
-  status: string
-  resolutionMethod: string | null
-  createdAt: string
-  resolvedAt: string | null
-}
-
-export interface PagedResult<T> {
-  items: T[]
-  totalCount: number
-  page: number
-  pageSize: number
-}
+export type HistoryEntry = components['schemas']['HistoryEntry']
 
 export interface RegisteredApp {
   id: string
@@ -128,19 +108,21 @@ export const api = {
   },
 
   getHistory: async (page = 1, pageSize = 20) => {
-    const { data, error } = await client.GET('/api/history', {
+    const { data, response } = await client.GET('/api/history', {
+      cache: 'no-store',
       params: { query: { page, pageSize } },
     })
-    if (error) throw new Error(String(error))
-    return data as unknown as PagedResult<HistoryEntry>
+    if (!response.ok || !data?.items) throw new Error('History unavailable')
+    return { ...data, items: data.items }
   },
 
   getHistoryDetail: async (id: string) => {
-    const { data, error } = await client.GET('/api/history/{id}', {
+    const { data, response } = await client.GET('/api/history/{id}', {
+      cache: 'no-store',
       params: { path: { id } },
     })
-    if (error) throw new Error(String(error))
-    return data as unknown as HistoryEntry
+    if (!response.ok || !data) throw new Error('Record unavailable')
+    return data
   },
 
   getDevices: async () => {

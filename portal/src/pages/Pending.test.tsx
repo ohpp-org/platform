@@ -7,7 +7,14 @@ import { api, client } from '../api/client'
 import type { components } from '../api/schema'
 import { Pending } from './Pending'
 
-vi.mock('../auth/token', () => ({ ensureFreshToken: vi.fn().mockResolvedValue('access-token') }))
+function review() {
+  fireEvent.click(screen.getByRole('button', { name: 'Review answer' }))
+}
+
+function sendChoice() {
+  review()
+  fireEvent.click(screen.getByTestId('ohpp.pending.select.submit'))
+}
 
 const OWN_ID = '11111111-1111-1111-1111-111111111111'
 const DELEGATE_ID = '22222222-2222-2222-2222-222222222222'
@@ -155,12 +162,15 @@ describe('Pending protocol controls', () => {
     await user.click(screen.getByRole('button', { name: 'Answer yourself' }))
     expect(screen.getByRole('button', { name: 'Custom option' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(screen.getByRole('button', { name: 'Custom option' }))
-    await user.click(screen.getByRole('button', { name: /Send.*Custom option.*bank.test/ }))
+    await user.click(within(screen.getByTestId('ohpp.pending.card.select-request')).getByText('Review answer'))
+    await user.click(screen.getByTestId('ohpp.pending.select.submit'))
     await waitFor(() => expect(submitted).toContainEqual({ selectedOption: 'custom-key' }))
 
     await user.click(screen.getByRole('checkbox', { name: 'Alpha' }))
     await user.click(screen.getByRole('checkbox', { name: 'Beta' }))
-    await user.click(screen.getByRole('button', { name: /Send.*Alpha.*Beta.*insurance.test/ }))
+    review()
+    expect(screen.getByText('Alpha, Beta')).toBeVisible()
+    await user.click(screen.getByTestId('ohpp.pending.multiselect.submit'))
 
     await waitFor(() => expect(submitted).toContainEqual({ selectedOptions: ['alpha', 'beta'] }))
   })
@@ -257,8 +267,10 @@ describe('Pending protocol controls', () => {
     expect(screen.queryByTestId('ohpp.pending.delegate.open.select-request')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Custom option' }))
-    await user.click(screen.getByTestId('ohpp.pending.select.submit'))
+    sendChoice()
     await waitFor(() => expect(submitted).toContainEqual({ selectedOption: 'custom-key' }))
+    expect(await screen.findByText(/record is only available to the owner/i)).toBeVisible()
+    expect(screen.queryByText('View this answer')).toBeNull()
   })
 
   it('Pending_OwnerAssignedRequest_ShowsAssignedStateAndNoAnswerControls', async () => {
@@ -490,6 +502,81 @@ describe('Review and recovery', () => {
     stubPostOk(() => {})
   })
 
+  const record = {
+    ...requests[0], id: 'record-id', requestId: 'select-request', status: 'Resolved', appName: 'Bank',
+    resolutionMethod: 'WebApproval', resolvedAt: '2026-08-01T08:01:00Z', category: null,
+  }
+
+  it('reviews, edits and closes without a write, then opens only the provider’s record after a double click', async () => {
+    const submitted = stubFetch(() => [selectRequest({ options: [
+      { key: 'fri', label: 'Friday' }, { key: 'sat', label: 'Saturday' },
+    ] })])
+    const detail = vi.spyOn(api, 'getHistoryDetail').mockResolvedValue(record)
+    const user = userEvent.setup()
+    renderPending()
+    await user.click(await screen.findByText('Friday'))
+    await user.click(screen.getByRole('button', { name: 'Review answer' }))
+    expect(screen.getByRole('heading', { name: 'Review your answer' })).toHaveFocus()
+    expect(screen.getByText('Friday')).toBeVisible()
+    expect(screen.queryByText('Saturday')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Edit answer' }))
+    expect(screen.getByRole('button', { name: 'Friday' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByText('Saturday'))
+    review()
+    await user.click(screen.getByText('Close without answering'))
+    expect(submitted).toEqual([])
+    await user.click(screen.getByText('Answer yourself'))
+    expect(screen.getByText('Review answer')).toBeDisabled()
+    await user.click(screen.getByText('Saturday'))
+    review()
+    await user.dblClick(screen.getByRole('button', { name: /Send answer/ }))
+    expect(submitted).toEqual([{ selectedOption: 'sat' }])
+    expect(detail).not.toHaveBeenCalled()
+    await user.click(await screen.findByText('View this answer'))
+    const receipt = within(screen.getByRole('dialog'))
+    expect(await receipt.findByText('Answer details unavailable here.')).toBeVisible()
+    expect(detail).toHaveBeenCalledExactlyOnceWith('select-request')
+    expect(receipt.getByText('select-request')).toBeVisible()
+    expect(receipt.getByText('Direct (browser)')).toBeVisible()
+    expect(receipt.getByText('Recorded by your provider. Check with the service for the outcome.')).toBeVisible()
+    expect(document.body).not.toHaveTextContent('Saturday')
+  })
+
+  it('requires a new review after rejection', async () => {
+    const submitted = stubFetch(() => [selectRequest()], true, async () => new Response(null, { status: 422 }))
+    renderPending()
+    fireEvent.click(await screen.findByText('Custom option'))
+    sendChoice()
+    expect(await screen.findByText(/provider rejected/)).toBeVisible()
+    expect(screen.queryByText(/Send answer/)).toBeNull()
+    expect(screen.getByText('Review answer')).toBeEnabled()
+    expect(submitted).toHaveLength(1)
+  })
+
+  it.each([true, false])('checks a lost response without replaying it when the record exists = %s', async found => {
+    let accepted = false
+    const submitted = stubFetch(() => accepted ? [] : [selectRequest()], true, async () => {
+      accepted = true
+      throw new Error('timeout')
+    })
+    const detail = vi.spyOn(api, 'getHistoryDetail')
+    if (found) detail.mockResolvedValue({ ...record, answerSummary: 'Recorded option' })
+    else detail.mockRejectedValue(new Error('missing'))
+    renderPending()
+    fireEvent.click(await screen.findByText('Custom option'))
+    sendChoice()
+    fireEvent.click(await screen.findByText('Check status'))
+    if (found) {
+      fireEvent.click(await screen.findByText('View this answer'))
+      expect(await screen.findByText('Recorded option')).toBeVisible()
+    } else {
+      expect(await screen.findByText(/couldn’t confirm the result/i)).toBeVisible()
+      expect(screen.queryByText('View this answer')).toBeNull()
+    }
+    expect(screen.queryByText('Review answer')).toBeNull()
+    expect(submitted).toHaveLength(1)
+  })
+
   it('renders plain service copy, explains unsupported choices and never fakes a signature', async () => {
     const submitted = stubFetch(() => [
       selectRequest({
@@ -505,6 +592,7 @@ describe('Review and recovery', () => {
     expect(card).not.toHaveTextContent(/\*|##/)
     expect(card.querySelector('a,img')).toBeNull()
     expect(within(card).getByTestId('ohpp.pending.option.other')).toBeDisabled()
+    await userEvent.click(within(screen.getByTestId('ohpp.pending.card.sig')).getByText('Review answer'))
     const ack = screen.getByTestId('ohpp.pending.signature.submit')
     expect(ack).toHaveAccessibleName('Acknowledge')
     expect(screen.getByText(/doesn’t create a handwritten or device signature/)).toBeVisible()
@@ -528,6 +616,7 @@ describe('Review and recovery', () => {
       const preview = formatter.format(new Date(value)).replace(/\s+/g, ' ')
       expect(screen.getByText(`You’ll send ${preview}.`)).toBeVisible()
     }
+    review()
     fireEvent.click(screen.getByTestId('ohpp.pending.input.submit'))
     await waitFor(() => expect(submitted).toEqual([{ value: type === 'datetime' ? new Date(value).toISOString() : value }]))
   })
@@ -540,10 +629,44 @@ describe('Review and recovery', () => {
     expect(input).toHaveAttribute('type', 'password')
     fireEvent.change(input, { target: { value: 'private-code' } })
     expect(document.body).not.toHaveTextContent('private-code')
+    review()
+    expect(document.body).not.toHaveTextContent('private-code')
     fireEvent.click(screen.getByTestId('ohpp.pending.input.submit'))
     await waitFor(() => expect(submitted).toEqual([{ value: 'private-code' }]))
     await waitFor(() => expect(screen.getByTestId('ohpp.pending.input.field')).toHaveValue(''))
     expect(document.body).not.toHaveTextContent('private-code')
+  })
+
+  it('discards review with the masked draft when another card sends', async () => {
+    const submitted = stubFetch(() => [selectRequest(), selectRequest({ id: 'private', type: 'text', masked: true })])
+    renderPending()
+    const hidden = within(await screen.findByTestId('ohpp.pending.card.private'))
+    fireEvent.change(hidden.getByLabelText('Your answer'), { target: { value: 'sensitive' } })
+    fireEvent.click(hidden.getByText('Review answer'))
+    const other = within(screen.getByTestId('ohpp.pending.card.select-request'))
+    fireEvent.click(other.getByText('Custom option'))
+    fireEvent.click(other.getByText('Review answer'))
+    fireEvent.click(other.getByText('Send answer'))
+    await screen.findByText('View this answer')
+    expect(hidden.queryByText('Send answer')).toBeNull()
+    expect(hidden.getByLabelText('Your answer')).toHaveValue('')
+    expect(hidden.getByText('Review answer')).toBeDisabled()
+    expect(submitted).toEqual([{ selectedOption: 'custom-key' }])
+  })
+
+  it('leaves keyboard focus on the chosen review control during refresh', async () => {
+    const cards = [selectRequest()]
+    stubFetch(() => cards)
+    const query = new QueryClient()
+    renderPending(query)
+    fireEvent.click(await screen.findByText('Custom option'))
+    review()
+    const edit = screen.getByText('Edit answer')
+    edit.focus()
+    cards.push(selectRequest({ id: 'second', actionSummary: 'New question' }))
+    await act(async () => { await query.invalidateQueries({ queryKey: ['web-approvals-pending'] }) })
+    await screen.findByText('New question')
+    expect(edit).toHaveFocus()
   })
 
   it('keeps the sending question visible and blocks repeats until acknowledged', async () => {
@@ -551,6 +674,7 @@ describe('Review and recovery', () => {
     const submitted = stubFetch(() => [selectRequest()], true, () => new Promise(resolve => { done = resolve }))
     renderPending()
     fireEvent.click(await screen.findByText('Custom option'))
+    review()
     const send = screen.getByTestId('ohpp.pending.select.submit')
     fireEvent.click(send)
     await screen.findByText(/Sending/)
@@ -563,15 +687,31 @@ describe('Review and recovery', () => {
     expect(screen.queryByText('Custom option')).toBeNull()
   })
 
+  it('never treats a cancelled status check as confirmation that another send is safe', async () => {
+    stubFetch(() => [selectRequest()], true, async () => new Response(null, { status: 202 }))
+    const cache = new QueryClient()
+    renderPending(cache)
+    fireEvent.click(await screen.findByText('Custom option'))
+    sendChoice()
+    const check = await screen.findByText('Check status')
+    const get = vi.mocked(client.GET)
+    get.mockReturnValueOnce(new Promise(() => {}))
+    fireEvent.click(check)
+    await act(async () => { await cache.cancelQueries({ queryKey: ['web-approvals-pending'] }) })
+    expect(check).toBeInTheDocument()
+    expect(screen.getByText('Review answer')).toBeDisabled()
+  })
+
   it('keeps a safe draft after a lost response, requiring a status check before retry', async () => {
     const submitted = stubFetch(() => [selectRequest({ type: 'text' })], true, async () => { throw new Error('offline') })
     renderPending()
     fireEvent.change(await screen.findByTestId('ohpp.pending.input.field'), { target: { value: 'draft' } })
+    review()
     fireEvent.click(screen.getByTestId('ohpp.pending.input.submit'))
     const check = await screen.findByRole('button', { name: 'Check status' })
-    expect(screen.getByTestId('ohpp.pending.input.submit')).toBeDisabled()
+    expect(screen.getByTestId('ohpp.pending.review')).toBeDisabled()
     fireEvent.click(check)
-    await waitFor(() => expect(screen.getByTestId('ohpp.pending.input.submit')).toBeEnabled())
+    await waitFor(() => expect(screen.getByTestId('ohpp.pending.review')).toBeEnabled())
     expect(screen.getByTestId('ohpp.pending.input.field')).toHaveValue('draft')
     expect(submitted).toHaveLength(1)
   })
@@ -583,7 +723,7 @@ describe('Review and recovery', () => {
     })
     renderPending()
     fireEvent.click(await screen.findByText('Custom option'))
-    fireEvent.click(screen.getByTestId('ohpp.pending.select.submit'))
+    sendChoice()
     expect(await screen.findByText(status === 'Expired' ? /time ran out/i : /already answered/i)).toBeVisible()
     expect(detail).toHaveBeenCalledWith('select-request')
     expect(screen.queryByText('Custom option')).toBeNull()
@@ -616,7 +756,7 @@ describe('Review and recovery', () => {
       ? Promise.resolve(Response.json({ enabled: false })) : previous(path, init))
     renderPending()
     fireEvent.click(await screen.findByText('Custom option'))
-    fireEvent.click(screen.getByTestId('ohpp.pending.select.submit'))
+    sendChoice()
     await screen.findByTestId('ohpp.pending.disabled-notice')
     await waitFor(() => expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/status'))).toHaveLength(2))
     expect(screen.queryByText('Choose one')).toBeNull()
@@ -628,10 +768,12 @@ describe('Review and recovery', () => {
     const query = new QueryClient()
     renderPending(query)
     fireEvent.click(await screen.findByText('Custom option'))
+    review()
     request = selectRequest({ options: [{ key: 'custom-key', label: 'Changed option' }] })
     await act(async () => { await query.invalidateQueries({ queryKey: ['web-approvals-pending'] }) })
     expect(await screen.findByText('Changed option')).toBeVisible()
-    expect(screen.getByTestId('ohpp.pending.select.submit')).toBeDisabled()
+    expect(screen.queryByTestId('ohpp.pending.select.submit')).toBeNull()
+    expect(screen.getByTestId('ohpp.pending.review')).toBeDisabled()
   })
 
   it('stops local actions when the deadline passes', async () => {
