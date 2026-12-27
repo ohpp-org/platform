@@ -47,3 +47,24 @@ String? providerAddress(
   }
   return url.origin;
 }
+
+/// Saysoh binds one HTTPS origin at build time. A declared upgrade source
+/// may only attest that same origin. Never infer it from saved preferences.
+String? configuredProvider(
+  String url, {
+  required bool saysoh,
+  String? name,
+  String? legacy,
+  bool debug = false,
+}) {
+  final origin = providerAddress(url, debug: debug, configured: !saysoh);
+  if (saysoh &&
+      (url != url.trim() ||
+          (name != null && name != 'Saysoh') ||
+          (legacy != null &&
+              (legacy != legacy.trim() ||
+                  providerAddress(legacy, debug: debug) != origin)))) {
+    return null;
+  }
+  return origin;
+}

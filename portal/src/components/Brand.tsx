@@ -3,10 +3,9 @@ import * as Dialog from '@radix-ui/react-dialog'
 import light from '../assets/saysoh.svg'
 import dark from '../assets/saysoh-dark.svg'
 import invitation from '../assets/invitation.svg'
-import { providerName } from './QuestionDetails'
+import { branded, providerName } from '../provider'
 import { ThemeToggle } from './ThemeToggle'
 
-const branded = import.meta.env.VITE_PORTAL_BRAND === 'saysoh'
 export const product = branded ? 'Saysoh' : 'Portal'
 
 export function Logo() {
@@ -60,7 +59,9 @@ export function Footer() {
               Use {product} to answer questions from services you choose. Your provider records each reply. The service decides what happens next.
             </Dialog.Description>
             <p className="notice">Your provider is <strong><Provider /></strong>.</p>
-            <p>The Open Human Participation Protocol (OHPP) lets services ask questions across providers. You can choose another compatible provider and link your services there.</p>
+            <p>The Open Human Participation Protocol (OHPP) lets services ask questions across providers.{' '}
+              {branded ? 'This app only connects to Saysoh. You can link many services here.'
+                : 'You can choose another compatible provider and link your services there.'}</p>
             <p className="muted text-sm">OHPP is the open standard. It doesn’t operate this app or certify your provider.</p>
           </Dialog.Content>
         </Dialog.Portal>

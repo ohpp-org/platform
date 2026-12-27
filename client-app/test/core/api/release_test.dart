@@ -10,6 +10,36 @@ void main() {
   ];
   String encoded(List<String> flags) =>
       flags.map((flag) => base64Encode(utf8.encode(flag))).join(',');
+  test('iOS icon and displayed edition must match the client', () {
+    final reference = encoded([valid.first]);
+    expect(validRelease(reference, iosName: 'Saysoh'), isFalse);
+    expect(validRelease(reference, iosIcon: 'SaysohIcon'), isFalse);
+    expect(validRelease(encoded(valid), iosName: 'Participation'), isFalse);
+    expect(
+      validRelease(encoded(valid), iosName: 'Saysoh', iosIcon: 'SaysohIcon'),
+      isTrue,
+    );
+  });
+
+  test('Saysoh rejects a different legacy backend or provider label', () {
+    const alternate = 'LEGACY_PROVIDER_ORIGIN=https://other.operator.org';
+    expect(validRelease(encoded([...valid, alternate])), isFalse);
+    expect(validRelease(encoded([...valid, 'PROVIDER_NAME=Other'])), isFalse);
+    expect(validRelease(encoded([...valid, 'PROVIDER_NAME=Saysoh'])), isTrue);
+    expect(
+      validRelease(
+        encoded([
+          ...valid,
+          'LEGACY_PROVIDER_ORIGIN=https://participate.operator.org',
+        ]),
+      ),
+      isTrue,
+    );
+    expect(
+      validRelease(encoded([valid.first, alternate, 'PROVIDER_NAME=Other'])),
+      isTrue,
+    );
+  });
   test(
     'production accepts a public operator and excludes development settings',
     () {

@@ -246,11 +246,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       if (operator != null)
                         Wrap(
                           children: [
-                            TextButton(
-                              key: const Key('login-provider'),
-                              onPressed: busy ? null : () => _pick(operator),
-                              child: const Text('Change provider'),
-                            ),
+                            if (!hosted)
+                              TextButton(
+                                key: const Key('login-provider'),
+                                onPressed: busy ? null : () => _pick(operator),
+                                child: const Text('Change provider'),
+                              ),
                             TextButton(
                               key: const Key('provider-web'),
                               onPressed:

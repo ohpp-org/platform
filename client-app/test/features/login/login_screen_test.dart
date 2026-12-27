@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/login/login_screen.dart';
+import 'package:ohpp_client/features/login/provider_picker.dart';
+import 'package:ohpp_client/shared/providers/auth_provider.dart';
 
 import '../../support/phone_golden.dart';
 
@@ -31,6 +35,60 @@ void main() {
       ),
     );
   }
+
+  testWidgets('provider controls match the installed edition', (tester) async {
+    await tester.pumpWidget(
+      Operator(
+        origin: providerOrigin,
+        restart: (_) => fail('No selection expected'),
+        select: (_) async => false,
+        child: buildLogin(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open web app'), findsOneWidget);
+    expect(
+      find.text('Change provider'),
+      hosted ? findsNothing : findsOneWidget,
+    );
+    if (hosted) {
+      expect(find.text('Provider · Saysoh · $providerOrigin'), findsOneWidget);
+    }
+    final about = find.text('About $productName');
+    await tester.ensureVisible(about);
+    await tester.tap(about);
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('choose another provider'),
+      hosted ? findsNothing : findsOneWidget,
+    );
+  });
+
+  testWidgets('browser fallback only displays the permitted provider', (
+    tester,
+  ) async {
+    const alternate = 'https://another.operator.org';
+    const channel = MethodChannel('dev.ohpp/provider');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    String? opened;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened = call.arguments as String;
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(buildLogin());
+    final web = openProviderWeb(
+      tester.element(find.byType(LoginScreen)),
+      alternate,
+    );
+    await tester.pumpAndSettle();
+    final address = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(opened, hosted ? providerOrigin : alternate);
+    expect(address.data, opened);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await web;
+  });
 
   setUp(() {
     submitted = null;

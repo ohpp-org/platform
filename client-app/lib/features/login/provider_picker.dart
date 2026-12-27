@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ohpp_client/core/auth/provider_choice.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
+import 'package:ohpp_client/shared/providers/auth_provider.dart';
 
 class ProviderPicker extends StatefulWidget {
   final String origin;
@@ -100,7 +102,8 @@ class _ProviderPickerState extends State<ProviderPicker> {
   );
 }
 
-Future<void> openProviderWeb(BuildContext context, String origin) async {
+Future<void> openProviderWeb(BuildContext context, String selected) async {
+  final origin = hosted ? providerOrigin : selected;
   try {
     if (providerAddress(origin, debug: kDebugMode) == origin &&
         await const MethodChannel(

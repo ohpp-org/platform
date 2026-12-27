@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { onboarding } from '../api/onboarding'
 import { loginMarker, sessionSubject, setTokens } from '../auth/token'
 import { InvitationStage, Provider, PublicPage } from '../components/Brand'
+import { branded } from '../provider'
 import { Recovery } from '../components/Recovery'
 import { invitationHash, readInvitation } from '../invitation'
 
@@ -125,9 +126,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </Link>}
           </div>
           <details className="muted">
-            <summary className="py-2" data-testid="ohpp.auth.help">Can’t sign in or need a different provider?</summary>
+            <summary className="py-2" data-testid="ohpp.auth.help">{branded ? 'Can’t sign in?' : 'Can’t sign in or need a different provider?'}</summary>
             <Recovery />
-            <p className="mt-2">To use a different provider, return to the service and choose it there. Request a fresh invitation.</p>
+            {!branded && <p className="mt-2">To use a different provider, return to the service and choose it there. Request a fresh invitation.</p>}
           </details>
         </section>
       </InvitationStage>

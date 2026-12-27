@@ -354,7 +354,11 @@ it('identifies the product, operator and open protocol separately on sign-in and
   const dialog = screen.getByRole('dialog')
   expect(dialog).toHaveTextContent('Open Human Participation Protocol')
   expect(dialog).toHaveTextContent(window.location.host)
-  expect(dialog).toHaveTextContent(/compatible provider/i)
+  if (product === 'Saysoh') {
+    expect(dialog).toHaveTextContent('Saysoh · ' + window.location.host)
+    expect(dialog).toHaveTextContent(/only connects to Saysoh/)
+    expect(document.body).not.toHaveTextContent(/choose another|different provider/i)
+  } else expect(dialog).toHaveTextContent(/compatible provider/i)
   if (product === 'Portal') expect(document.body).not.toHaveTextContent('Saysoh')
   await user.keyboard('{Escape}')
   await waitFor(() => expect(about).toHaveFocus())

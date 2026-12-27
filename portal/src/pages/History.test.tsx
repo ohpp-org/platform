@@ -125,7 +125,8 @@ describe('History', () => {
       expect(await dialog.findByText(row.answerSummary)).toBeVisible()
       expect(dialog.getByText(row.requestId)).toBeVisible()
       expect(dialog.getByText('bank.test')).toBeVisible()
-      expect(dialog.getByText('localhost')).toBeVisible()
+      const provider = import.meta.env.VITE_PORTAL_BRAND === 'saysoh' ? 'Saysoh' : window.location.host
+      expect(dialog.getByText(provider)).toBeVisible()
       expect(detail).toHaveBeenLastCalledWith(row.requestId)
       expect(document.body).not.toHaveTextContent('signed evidence')
       await user.click(dialog.getByText('Show evidence'))

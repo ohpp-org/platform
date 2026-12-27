@@ -14,6 +14,7 @@ String accountScope(String origin, String subject) =>
 class ProviderChoice {
   final FlutterSecureStorage storage;
   final String initial;
+  final bool fixed;
   final String? legacyOrigin;
   static const _source = 'provider-upgrade-source';
   static const _selected = 'provider-origin';
@@ -21,9 +22,17 @@ class ProviderChoice {
   static const _legacy = 'provider-legacy-owner';
   static const _confirm = 'provider-relink';
 
-  ProviderChoice(this.storage, this.initial, {this.legacyOrigin});
+  ProviderChoice(
+    this.storage,
+    this.initial, {
+    this.legacyOrigin,
+    this.fixed = false,
+  });
 
   Future<String> current() async {
+    // Older versions could save a different origin. Leave that account,
+    // its keys and its unfinished work intact without connecting to it.
+    if (fixed && legacyOrigin != initial) return initial;
     var previous = await storage.read(key: _source);
     // Only a build explicitly pinned to the prior operator can establish
     // where a pre-upgrade installation came from. Never infer it at login.
@@ -33,6 +42,7 @@ class ProviderChoice {
       previous = legacyOrigin;
       await storage.write(key: _source, value: previous);
     }
+    if (fixed) return initial;
     final selected = await storage.read(key: _selected);
     if (selected != null) return selected;
     final first = previous ?? initial;
@@ -78,7 +88,9 @@ class ProviderChoice {
   }
 
   Future<bool> select(String address, {bool debug = false}) async {
-    if (providerAddress(address, debug: debug) != address) return false;
+    if (fixed || providerAddress(address, debug: debug) != address) {
+      return false;
+    }
     if (await current() == address) return true;
     if ((await _accounts()).isNotEmpty) return false;
     final source = await storage.read(key: _source);
@@ -107,6 +119,7 @@ class ProviderChoice {
       storage.write(key: _confirm, value: scope);
 
   Future<bool> mayCheckLegacy(String origin, String scope) async {
+    if (fixed && (origin != initial || legacyOrigin != initial)) return false;
     if (origin != await storage.read(key: _source)) return false;
     final owner = await storage.read(key: _legacy);
     return owner == null || owner == scope;
