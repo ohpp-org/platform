@@ -19,27 +19,29 @@ using OHPP.Services.Registration;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// --- TLS (U7.1, Phase 6) ---
-// When a leaf cert (chain PEM) + key are mounted, listen HTTPS on 8443 IN
-// ADDITION to the existing HTTP listener (ASPNETCORE_URLS). Dual-listen keeps
-// HTTP as a fallback so a cert misconfig cannot brick the stack during the
-// incremental HTTPS migration. Env-gated + fail-open: if the cert is missing or
-// unreadable, the app still serves HTTP.
+var hosted = HostedPolicy.Required(builder.Environment);
+if (hosted) HostedPolicy.Validate(builder.Configuration);
+
+// Only explicit local harnesses retain an HTTP listener. An operator must
+// mount a valid leaf, chain and private key for production.
 {
     var tlsCertPath = Environment.GetEnvironmentVariable("OHPP_TLS_CERT_PATH");
     var tlsKeyPath = Environment.GetEnvironmentVariable("OHPP_TLS_KEY_PATH");
+    if (hosted && (!File.Exists(tlsCertPath) || !File.Exists(tlsKeyPath)))
+        throw new InvalidOperationException("Hosted TLS certificate and private key are required.");
     if (!string.IsNullOrWhiteSpace(tlsCertPath) && !string.IsNullOrWhiteSpace(tlsKeyPath)
         && File.Exists(tlsCertPath) && File.Exists(tlsKeyPath))
     {
         var tlsPort = int.TryParse(Environment.GetEnvironmentVariable("OHPP_TLS_PORT"), out var p) ? p : 8443;
         try
         {
-            // The PEM at OHPP_TLS_CERT_PATH is the full chain (leaf + intermediate).
+        // The PEM at OHPP_TLS_CERT_PATH is the full chain (leaf + intermediate).
         // Load the leaf+key for the handshake, and the intermediate(s) so Kestrel
         // presents the full chain (clients that trust only the root can then
         // validate). Build the chain collection from the same PEM.
         var cert = System.Security.Cryptography.X509Certificates.X509Certificate2
                 .CreateFromPemFile(tlsCertPath, tlsKeyPath);
+        if (hosted) HostedPolicy.VerifyTls(cert);
         var chain = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
         chain.ImportFromPemFile(tlsCertPath);
         // Drop the leaf from the chain collection (Kestrel wants only the
@@ -54,7 +56,7 @@ var builder = WebApplication.CreateBuilder(args);
         var httpPort = int.TryParse(Environment.GetEnvironmentVariable("OHPP_HTTP_PORT"), out var hp) ? hp : 8080;
         builder.WebHost.ConfigureKestrel(kestrel =>
         {
-            kestrel.ListenAnyIP(httpPort);                                   // HTTP (fallback)
+            if (!hosted) kestrel.ListenAnyIP(httpPort);
             kestrel.ListenAnyIP(tlsPort, listen => listen.UseHttps(httpsOptions =>
             {
                 httpsOptions.ServerCertificate = cert;
@@ -65,9 +67,9 @@ var builder = WebApplication.CreateBuilder(args);
             }));
         });
         }
-        catch (Exception ex)
+        catch (Exception) when (!hosted)
         {
-            Console.Error.WriteLine($"[tls] failed to load cert ({ex.Message}); serving HTTP only");
+            Console.Error.WriteLine("[tls] local certificate unavailable, serving HTTP only");
         }
     }
 }
@@ -84,11 +86,31 @@ builder.Services.AddSingleton(strictOptions);
 builder.Services.AddHostedService<StrictLabHostedService>();
 
 // --- Cross-cutting ---
-builder.Host.UseOhppSerilog("ohpp.resolver");
-builder.Services.AddOhppOpenTelemetry("ohpp.resolver");
+if (hosted)
+{
+    // Emit only application-authored, content-free operational signals.
+    builder.Logging.ClearProviders();
+    builder.Logging.AddConsole();
+    builder.Services.PostConfigure<LoggerFilterOptions>(options =>
+    {
+        options.Rules.Clear();
+        options.AddFilter((category, level) =>
+            category == "OHPP.Infrastructure.Keycloak.KeycloakIdentityBroker" && level >= LogLevel.Warning);
+    });
+}
+else
+{
+    builder.Host.UseOhppSerilog("ohpp.resolver");
+    builder.Services.AddOhppOpenTelemetry("ohpp.resolver");
+}
 
 // --- Controllers ---
 builder.Services.AddControllers();
+builder.Services.AddRateLimiter(options =>
+{
+    options.GlobalLimiter = AuthenticationLimits.Create();
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -139,7 +161,7 @@ builder.Services.AddOhppInfrastructure(
     resolverBaseUrl: builder.Configuration["Resolver:BaseUrl"] ?? "http://localhost:5000",
     encryptionKey: builder.Configuration["Resolver:EncryptionKey"] ?? "",
     appIdOverrides: appIdOverrides,
-    maxRegistrationsPerHour: builder.Configuration.GetValue<int?>("Resolver:MaxRegistrationsPerHour") ?? 10);
+    maxRegistrationsPerHour: builder.Configuration.GetValue<int?>("Resolver:MaxRegistrationsPerHour") ?? 10, hosted: hosted);
 builder.Services.AddOhppProtocolValidation();
 
 // --- Services ---
@@ -189,18 +211,22 @@ var app = builder.Build();
 StrictLabDispatcher.MapBaseGuard(app);
 
 // --- Swagger ---
-app.UseSwagger();
-app.UseSwaggerUI(options =>
+if (!hosted)
 {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", "OHPP Resolver API v1");
-    options.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "OHPP Resolver API v1");
+        options.RoutePrefix = "swagger";
+    });
+}
 
 // --- Middleware Pipeline ---
 app.UseMiddleware<ProtocolLabAvailabilityMiddleware>();
 app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<GlobalExceptionHandler>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseRateLimiter();
 app.UseMiddleware<TokenDiscriminationMiddleware>();
 app.UseMiddleware<RateLimitingMiddleware>();
 

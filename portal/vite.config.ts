@@ -1,3 +1,4 @@
+import { assertRelease } from './release'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
@@ -6,7 +7,10 @@ let saysoh = false
 export default defineConfig({
   plugins: [react(), {
     name: 'portal-brand',
-    configResolved(config) { saysoh = config.env.VITE_PORTAL_BRAND === 'saysoh' },
+    configResolved(config) {
+      if (config.command === 'build' && config.mode !== 'local-lab') assertRelease(config.env)
+      saysoh = config.env.VITE_PORTAL_BRAND === 'saysoh'
+    },
     transformIndexHtml: {
       order: 'pre',
       handler(html) {

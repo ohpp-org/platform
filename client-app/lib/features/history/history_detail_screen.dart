@@ -92,7 +92,7 @@ class HistoryDetailScreen extends StatelessWidget {
                   transaction,
                   key: const Key('detail-transaction'),
                 ),
-              info('Provider', providerLabel),
+              info('Provider', providerLabel(context)),
               if (receipt.created case final created?)
                 info('Received', created),
               if (receipt.field('deviceName') case final device?)

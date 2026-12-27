@@ -29,7 +29,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 1 \
 
 start_host() {
   strict_port_now=$1
-  env ASPNETCORE_URLS="$base" Startup__ContractGeneration=true \
+  env ASPNETCORE_ENVIRONMENT=Testing ASPNETCORE_URLS="$base" Startup__ContractGeneration=true \
     ConnectionStrings__PostgreSQL='Host=127.0.0.1;Port=1;Database=synthetic_unused;Username=unused' \
     Auth__Provider=Keycloak Auth__Keycloak__Authority='http://127.0.0.1:1/realms/ohpp' \
     Features__StrictLabResolver=true Features__StrictListenPort="$strict_port_now" \
@@ -97,7 +97,7 @@ stop_host
 # strict POST on that base HTTPS socket empty 404 (base guard, never 503),
 # child strict unavailable (port occupied by base).
 start_host_https_sameport() {
-  env ASPNETCORE_URLS="$base" Startup__ContractGeneration=true \
+  env ASPNETCORE_ENVIRONMENT=Testing ASPNETCORE_URLS="$base" Startup__ContractGeneration=true \
     ConnectionStrings__PostgreSQL='Host=127.0.0.1;Port=1;Database=synthetic_unused;Username=unused' \
     Auth__Provider=Keycloak Auth__Keycloak__Authority='http://127.0.0.1:1/realms/ohpp' \
     OHPP_TLS_CERT_PATH="$cert" OHPP_TLS_KEY_PATH="$key" OHPP_TLS_PORT="$strict_port" OHPP_HTTP_PORT="$base_port" \
@@ -123,7 +123,7 @@ stop_host
 # Declarative ambient endpoint: Kestrel__Endpoints__AmbientStd__Url on base port
 # must be served ONLY by base; child must still bind only its strict port.
 start_host_ambient() {
-  env ASPNETCORE_URLS="http://127.0.0.1:9" Startup__ContractGeneration=true \
+  env ASPNETCORE_ENVIRONMENT=Testing ASPNETCORE_URLS="http://127.0.0.1:9" Startup__ContractGeneration=true \
     ConnectionStrings__PostgreSQL='Host=127.0.0.1;Port=1;Database=synthetic_unused;Username=unused' \
     Auth__Provider=Keycloak Auth__Keycloak__Authority='http://127.0.0.1:1/realms/ohpp' \
     Kestrel__Endpoints__AmbientStd__Url="$base" \

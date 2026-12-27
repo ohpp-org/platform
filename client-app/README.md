@@ -24,7 +24,19 @@ flutter build apk --debug --target-platform android-arm64 \
   --dart-define=PROVIDER_NAME=North
 ```
 
-Both editions share app identifiers and provider-specific transport. Rebuild to change providers. Sign out first and explicitly link the account at the new provider. For password recovery, contact your provider through its own support channel.
+Both editions share app identifiers and provider-specific transport. `RESOLVER_URL` sets the initial provider. A saved choice survives app updates.
+
+## Change provider
+
+1. Finish waiting questions, including assignments, and check any interrupted submissions with the original provider. Sign out while online. You can sign out offline, but switching stays blocked until you sign in again to each affected account and sign out after a successful status check.
+2. From sign-in, choose **Change provider**. Verify the HTTPS origin, including any port, with a provider you trust before sending credentials. Enter the origin without a path. **Open web app** opens that origin for account creation or recovery. Use another provider if the account or device API is incompatible.
+3. Sign in, review the phone link and connect each service separately. A different provider gets a separate installation and signing key, even for the same account ID. Grants, settings, history and pending requests stay at the previous provider. When you return, confirm before the app checks the old binding and replaces its device token. To reply on the web instead, review and revoke the active signing device in **Devices**.
+
+### Updating an existing installation
+
+For an upgrade from a single-provider build, the publisher must set `--dart-define=LEGACY_PROVIDER_ORIGIN=<previous-HTTPS-origin>` from its own prior distribution records. This is an assertion about the original installation. Never infer it from the new default, an email address or a typed provider address. If installs with different origins cannot be distinguished reliably, omit the setting.
+
+An existing installation starts at the pinned previous provider even if the new default differs. Sign in there. Only a matching account, installation and key can resume. Switching stays blocked until the original account and installation are identified and its waiting work is clear. If the key changed or was revoked, sign out after checking your account or explicitly set up a new scoped key. With no trusted previous origin, old material stays untouched and fresh setup uses a separate key. Contact the original operator for a trusted upgrade or recovery before revoking a device or changing providers. Unresolved submissions may block switching until recovered.
 
 ## Link a phone
 
@@ -38,13 +50,17 @@ Before choosing **Add** or **Relink**, review the effect on your account. An act
 
 Open an `ohpp://register?challenge=…` link, scan the service’s QR code or choose **Paste link** when camera access is unavailable. A link can claim a familiar domain. Review the domain and what will be shared before choosing **Connect**. If the result is uncertain, check Connected services and confirm with the service before using a fresh invitation. An existing connection can predate this attempt.
 
-Review the answer, edit it or close without sending. For an interrupted send the app keeps only the request and service references in secure storage, scoped to the provider and account. On return, refresh Questions or check the matching record. A fresh eligible question requires another review. The app never automatically resends a stored answer. Protected questions use a content-free change event and an authenticated refresh. Open Questions and refresh if there was no notification.
+Review the answer, edit it or close without sending. For an interrupted send the app keeps only the request and service references in secure storage, scoped to the provider and account. On return, refresh Questions or check the matching record. A fresh eligible question requires another review. The app never automatically resends a stored answer. Questions use a content-free change event and an authenticated refresh. Open Questions and refresh if there was no notification.
 
 ## Host checks
 
 Run `make mobile` at the Platform root for analysis, widget tests and visual comparisons. On macOS, run `make native` for Swift review logic and `make test-phone-host` for the host rehearsal. See [Contributing](../CONTRIBUTING.md) and [World](https://github.com/ohpp-org/world) for integration checks.
 
 The default signer uses the device. Isolated simulator fixtures may explicitly set `--dart-define=OHPP_ANTI_AGENT_MODE=test` in debug builds only. This selects a software test signer and simulated authentication. Use disposable test accounts only. It cannot exercise the protected Face ID path. Hardware signing, camera permissions, biometric cancellation and key continuity require separate checks on eligible physical phones. A signed reply alone cannot establish who was present.
+
+### Distribution checks
+
+Android and iOS release builds require a public HTTPS provider and the real signer. Only public branding, origin and signer settings belong in the build. Use platform TLS trust. Development roots, test modes, custom pin settings and lab configuration are excluded. Android release packaging now defaults to unsigned. Debug builds retain development signing. Do not distribute debug-signed packages. Obtain the operator’s distribution signing configuration and verify the final app identifiers, certificates, association files, hardware and recovery on eligible devices before release.
 
 ## Where to look
 

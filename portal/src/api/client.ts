@@ -14,6 +14,9 @@ import { ensureFreshToken, getAccessToken, refreshOrSignIn, sessionId } from '..
  */
 export const client = createClient<paths>({
   baseUrl: window.location.origin,
+  redirect: 'error',
+  referrerPolicy: 'no-referrer',
+  cache: 'no-store',
   fetch: request => fetch(request),
 })
 

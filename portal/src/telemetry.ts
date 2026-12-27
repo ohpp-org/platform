@@ -24,6 +24,7 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic
 import { diag, DiagConsoleLogger, DiagLogLevel } from '@opentelemetry/api';
 
 export function startTelemetry(): void {
+  if (import.meta.env.PROD && import.meta.env.MODE !== 'local-lab') return;
   const endpoint = import.meta.env.VITE_OTEL_EXPORTER_OTLP_ENDPOINT as string | undefined;
   if (!endpoint || endpoint.trim() === '') {
     return; // telemetry disabled (safe default)

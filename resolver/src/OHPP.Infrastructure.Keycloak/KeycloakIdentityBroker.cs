@@ -1,27 +1,26 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using OHPP.Domain.Auth;
 using OHPP.Domain.Shared;
 
 namespace OHPP.Infrastructure.Keycloak;
 
 /// <summary>
-/// Keycloak implementation of <see cref="IIdentityBroker"/>: the DEV identity
-/// provider behind the Resolver's /api/auth endpoints. Creates users via the
-/// Keycloak admin REST API and mints user tokens via the resource-owner-password
-/// grant. The client never sees any of this — swap Auth:Provider to "Firebase"
-/// (or another) in production and neither the app nor users change.
+/// Broker registration, mailbox verification and sessions through the configured realm.
 /// </summary>
 public sealed class KeycloakIdentityBroker : IIdentityBroker
 {
     private readonly KeycloakOptions _options;
     private readonly HttpClient _http;
+    private readonly ILogger<KeycloakIdentityBroker>? _logger;
 
-    public KeycloakIdentityBroker(KeycloakOptions options, HttpClient http)
+    public KeycloakIdentityBroker(KeycloakOptions options, HttpClient http, ILogger<KeycloakIdentityBroker>? logger = null)
     {
         _options = options;
         _http = http;
+        _logger = logger;
     }
 
     private string ServerBaseUrl =>
@@ -29,8 +28,90 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         // Derive from Authority (".../realms/<realm>") when not set explicitly.
         ?? _options.Authority[..Math.Max(0, _options.Authority.IndexOf("/realms", StringComparison.Ordinal))].TrimEnd('/');
 
+    public bool UsesEmailSetup => _options.RequireVerifiedEmail;
+    private string UsersUrl => $"{ServerBaseUrl}/admin/realms/{_options.Realm}/users";
+
+    // A password supplied before proving mailbox control must never become
+    // the credential the mailbox owner activates.
+    public async Task<bool> SendSetupAsync(string email, bool create, CancellationToken ct = default)
+    {
+        if (!UsesEmailSetup || EmailCredentials.ValidateEmail(email) != null ||
+            _options.ActionLifetimeSeconds is < 1 or > 900) return false;
+        var token = await GetAdminTokenAsync(ct);
+        if (token is null) return false;
+
+        string? id;
+        if (create)
+        {
+            using var created = await CreateUserAsync(email, token, ct);
+            if (created.StatusCode == HttpStatusCode.Conflict) return true;
+            if (created.StatusCode != HttpStatusCode.Created) return false;
+            id = created.Headers.Location?.Segments.LastOrDefault();
+        }
+        else
+        {
+            using var lookup = new HttpRequestMessage(HttpMethod.Get,
+                $"{UsersUrl}?exact=true&email={Uri.EscapeDataString(email)}");
+            lookup.Headers.Authorization = new("Bearer", token);
+            using var result = await _http.SendAsync(lookup, ct);
+            if (result.StatusCode != HttpStatusCode.OK) return false;
+            var users = await result.Content.ReadFromJsonAsync<User[]>(ct);
+            if (users is not [{ Enabled: true } user] ||
+                !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)) return true;
+            id = user.Id;
+        }
+
+        if (string.IsNullOrWhiteSpace(id) || id is "." or "..") return false;
+        using var action = new HttpRequestMessage(HttpMethod.Put,
+            $"{UsersUrl}/{Uri.EscapeDataString(id)}/execute-actions-email?lifespan={_options.ActionLifetimeSeconds}")
+        {
+            Content = JsonContent.Create(new[] { "VERIFY_EMAIL", "UPDATE_PASSWORD" })
+        };
+        action.Headers.Authorization = new("Bearer", token);
+        try
+        {
+            using var sent = await _http.SendAsync(action, ct);
+            if (sent.StatusCode == HttpStatusCode.NoContent) return true;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested && ex is HttpRequestException or TaskCanceledException) { }
+        // Account-specific failures are operator signals only. Retrying via
+        // recovery works even after an interrupted registration.
+        _logger?.LogWarning("Identity email delivery could not be confirmed");
+        return true;
+    }
+
+    private sealed record User(string Id, string Email, bool Enabled);
+
+    public async Task<bool> LogoutAsync(string refreshToken, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken)) return false;
+        using var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = _options.TokenClientId,
+            ["refresh_token"] = refreshToken
+        });
+        using var result = await _http.PostAsync(
+            $"{ServerBaseUrl}/realms/{_options.Realm}/protocol/openid-connect/logout", form, ct);
+        return result.StatusCode == HttpStatusCode.NoContent;
+    }
+
+    private async Task<HttpResponseMessage> CreateUserAsync(string email, string token, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, UsersUrl)
+        {
+            Content = JsonContent.Create(new
+            {
+                username = Guid.NewGuid().ToString("N"), email, firstName = "OHPP", lastName = "User",
+                enabled = true, requiredActions = Array.Empty<string>()
+            })
+        };
+        request.Headers.Authorization = new("Bearer", token);
+        return await _http.SendAsync(request, ct);
+    }
+
     public async Task<Result<BrokeredAuth>> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
+        if (UsesEmailSetup) return Error.Forbidden("Email setup required.");
         if (request.Validate() is { } error)
             return error;
 
@@ -38,29 +119,10 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         if (adminToken is null)
             return Error.Unauthorized("The identity service is unavailable.");
 
-        // Create the user (enabled, email set), then set a non-temporary password.
-        var createReq = new HttpRequestMessage(
-            HttpMethod.Post,
-            $"{ServerBaseUrl}/admin/realms/{_options.Realm}/users")
-        {
-            Content = JsonContent.Create(new
-            {
-                // The realm requires an internal username and both profile names.
-                // Only the email is a login input. We have not verified ownership.
-                username = Guid.NewGuid().ToString("N"),
-                email = request.Email,
-                firstName = "OHPP",
-                lastName = "User",
-                enabled = true,
-                requiredActions = Array.Empty<string>(),
-            })
-        };
-        createReq.Headers.Authorization = new("Bearer", adminToken);
-
         HttpResponseMessage createResp;
         try
         {
-            createResp = await _http.SendAsync(createReq, cancellationToken);
+            createResp = await CreateUserAsync(request.Email, adminToken, cancellationToken);
         }
         catch (HttpRequestException)
         {
@@ -70,11 +132,7 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         if (createResp.StatusCode == HttpStatusCode.Conflict)
             return Error.Conflict("An account with that email already exists.");
         if (!createResp.IsSuccessStatusCode)
-        {
-            var body = await createResp.Content.ReadAsStringAsync(cancellationToken);
-            return Error.Validation($"Registration was rejected ({(int)createResp.StatusCode}).",
-                [new ValidationFailure { Field = "registration", Message = Truncate(body) }]);
-        }
+            return Error.Validation("Registration was rejected.", []);
 
         // Set the password via the dedicated reset-password endpoint (more
         // reliable than an inline credential, which Keycloak sometimes leaves
@@ -170,7 +228,7 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         return await ParseTokenResponse(resp, cancellationToken);
     }
 
-    private static async Task<Result<BrokeredAuth>> ParseTokenResponse(
+    private async Task<Result<BrokeredAuth>> ParseTokenResponse(
         HttpResponseMessage resp, CancellationToken ct)
     {
         var json = await resp.Content.ReadAsStringAsync(ct);
@@ -182,6 +240,18 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         var refresh = root.TryGetProperty("refresh_token", out var r) ? r.GetString() : null;
         var expires = root.TryGetProperty("expires_in", out var e) ? e.GetInt32() : 300;
 
+        if (UsesEmailSetup)
+        {
+            try
+            {
+                var identity = await new KeycloakIdentityTokenValidator(_options, _http).ValidateAsync(access, ct);
+                return new BrokeredAuth(access, refresh, expires, identity.ExternalId);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                return Error.Unauthorized("Authentication failed.");
+            }
+        }
         // Derive the user id from the token's 'sub' without a second round-trip.
         var userId = ReadSubClaim(access);
         if (string.IsNullOrWhiteSpace(userId))
@@ -192,10 +262,17 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
 
     private async Task<string?> GetAdminTokenAsync(CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(_options.AdminUsername) || string.IsNullOrWhiteSpace(_options.AdminPassword))
+        var service = !string.IsNullOrWhiteSpace(_options.AdminClientSecret);
+        if (!service && (string.IsNullOrWhiteSpace(_options.AdminUsername) || string.IsNullOrWhiteSpace(_options.AdminPassword)))
             return null;
 
-        var form = new FormUrlEncodedContent(new Dictionary<string, string>
+        var realm = service ? _options.Realm : _options.AdminRealm;
+        var form = new FormUrlEncodedContent(service ? new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = _options.AdminClientId,
+            ["client_secret"] = _options.AdminClientSecret!
+        } : new Dictionary<string, string>
         {
             ["grant_type"] = "password",
             ["client_id"] = _options.AdminClientId,
@@ -205,7 +282,7 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
         try
         {
             var resp = await _http.PostAsync(
-                $"{ServerBaseUrl}/realms/{_options.AdminRealm}/protocol/openid-connect/token",
+                $"{ServerBaseUrl}/realms/{realm}/protocol/openid-connect/token",
                 form, ct);
             if (!resp.IsSuccessStatusCode) return null;
             var json = await resp.Content.ReadAsStringAsync(ct);
@@ -235,6 +312,4 @@ public sealed class KeycloakIdentityBroker : IIdentityBroker
             return null;
         }
     }
-
-    private static string Truncate(string s) => s.Length <= 200 ? s : s[..200];
 }

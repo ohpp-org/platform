@@ -77,43 +77,14 @@ public class NotificationServiceTests
         await _sut.NotifyNewRequestAsync(_userId, request);
 
         await _channel.Received(1).NotifyDevicesAsync(
-            _userId, "new_request", Arg.Any<string>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
-    public async Task NotifyNewRequest_SsePayload_IsCamelCase_MatchingHttpContract()
-    {
-        // The SSE new_request payload MUST use the same camelCase field names as
-        // the GET /api/devices/me/pending response, or the mobile client parses
-        // nulls and shows a blank request card. Raw System.Text.Json defaults to
-        // PascalCase, so the payload must be serialized with camelCase.
-        var request = CreatePendingRequest();
-        _deviceRepo.GetActiveByUserIdAsync(_userId, Arg.Any<CancellationToken>())
-            .Returns(new List<Device>());
-
-        string? capturedPayload = null;
-        await _channel.NotifyDevicesAsync(
-            Arg.Any<Guid>(), "new_request", Arg.Do<string>(p => capturedPayload = p),
-            Arg.Any<CancellationToken>());
-
-        await _sut.NotifyNewRequestAsync(_userId, request);
-
-        Assert.NotNull(capturedPayload);
-        // camelCase keys the Flutter ParticipationRequest.fromJson reads:
-        Assert.Contains("\"requestId\"", capturedPayload);
-        Assert.Contains("\"appId\"", capturedPayload);
-        Assert.Contains("\"summary\"", capturedPayload);
-        Assert.Contains("Approve transfer of $100", capturedPayload);
-        // Must NOT be PascalCase:
-        Assert.DoesNotContain("\"RequestId\"", capturedPayload);
-        Assert.DoesNotContain("\"Summary\"", capturedPayload);
+            _userId, "pending_changed", "{}", Arg.Any<CancellationToken>());
     }
 
     [Theory]
     [InlineData("Canonical rationale", "Grouped choices", true)]
     [InlineData(null, null, true)]
     [InlineData(null, null, false)]
-    public async Task NotifyNewRequest_PreservesRationaleAndOptionalTransaction(
+    public void AuthenticatedInbox_PreservesRationaleAndOptionalTransaction(
         string? actionRationale, string? transactionLabel, bool hasTransaction)
     {
         var request = CreatePendingRequest();
@@ -124,15 +95,7 @@ public class NotificationServiceTests
             rationale = "Legacy rationale",
             transaction = hasTransaction ? new { id = transactionId, label = transactionLabel } : null
         });
-        _deviceRepo.GetActiveByUserIdAsync(_userId, Arg.Any<CancellationToken>()).Returns(Array.Empty<Device>());
-        string? sent = null;
-        await _channel.NotifyDevicesAsync(_userId, "new_request", Arg.Do<string>(payload => sent = payload),
-            Arg.Any<CancellationToken>());
-
-        await _sut.NotifyNewRequestAsync(_userId, request);
-
-        using var json = JsonDocument.Parse(sent!);
-        var message = json.RootElement;
+        var message = JsonSerializer.SerializeToElement(DeviceParticipationRequestMapper.Map(request), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(actionRationale ?? "Legacy rationale", message.GetProperty("rationale").GetString());
         Assert.Equal(hasTransaction ? transactionId : null, message.GetProperty("transactionId").GetString());
         Assert.Equal(transactionLabel, message.GetProperty("transactionLabel").GetString());
@@ -180,7 +143,7 @@ public class NotificationServiceTests
     }
 
     [Fact]
-    public async Task DispatchPush_PayloadContainsRequestIdAppIdSummary()
+    public async Task DispatchPush_NoPrivateFields()
     {
         var request = CreatePendingRequest();
         _deviceRepo.GetActiveByUserIdAsync(_userId, Arg.Any<CancellationToken>())
@@ -191,9 +154,7 @@ public class NotificationServiceTests
         await _pushSender.Received(1).SendToUserDevicesAsync(
             Arg.Any<IReadOnlyList<string>>(),
             Arg.Is<PushPayload>(p =>
-                p.RequestId == request.Id &&
-                p.AppId == "bank.test" &&
-                p.Summary == "Approve transfer of $100"),
+                p.RequestId == Guid.Empty && p.AppId == "" && p.Summary == ""),
             Arg.Any<CancellationToken>());
     }
 
@@ -273,7 +234,7 @@ public class NotificationServiceTests
 
         // SSE always delivered; the no-op dispatcher was invoked but sent nothing.
         await _channel.Received(1).NotifyDevicesAsync(
-            _userId, "new_request", Arg.Any<string>(), Arg.Any<CancellationToken>());
+            _userId, "pending_changed", "{}", Arg.Any<CancellationToken>());
         noOpSender.Calls.Should().Be(1);
         noOpSender.TotalTokensSeen.Should().Be(1);
     }
@@ -318,6 +279,6 @@ public class NotificationServiceTests
 
         // SSE should still have been sent (happens before push)
         await _channel.Received(1).NotifyDevicesAsync(
-            _userId, "new_request", Arg.Any<string>(), Arg.Any<CancellationToken>());
+            _userId, "pending_changed", "{}", Arg.Any<CancellationToken>());
     }
 }

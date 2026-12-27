@@ -34,7 +34,7 @@ Future<PhoneResume> resumePhone({
   if (!current()) throw const FormatException();
   final key = await publicKey();
   if (!current()) throw const FormatException();
-  if (key == null) return PhoneResume.changed;
+  if (key == null) return PhoneResume.missingKey;
   return device.resume(
     identityToken: identityToken,
     installId: installId,

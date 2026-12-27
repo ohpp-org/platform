@@ -23,7 +23,6 @@ import java.util.Base64
  */
 class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, "dev.ohpp/crypto")
-    private val keyAlias = "dev.ohpp.client.signing"
 
     private var cancelPrompt: (() -> Unit)? = null
 
@@ -41,6 +40,12 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        val scope = call.argument<Any>("scope")
+        if (scope != null && (scope !is String || !scope.matches(Regex("[a-f0-9]{64}")))) {
+            result.error("INVALID_ARGS", "Invalid signing scope", null)
+            return
+        }
+        val keyAlias = "dev.ohpp.client.signing" + if (scope == null) "" else ".$scope"
         when (call.method) {
             "existingPublicKey" -> {
                 try {
@@ -48,30 +53,30 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
                     store.load(null)
                     val cert = store.getCertificate(keyAlias)
                     result.success(cert?.let {
-                        checkedKey(store)
+                        checkedKey(keyAlias, store)
                         spkiPem(it.publicKey.encoded)
                     })
                 } catch (_: Exception) {
                     result.error("KEY_UNAVAILABLE", "Cannot read the device key", null)
                 }
             }
-            "generateKeyPair" -> generateKeyPair(result)
+            "generateKeyPair" -> generateKeyPair(keyAlias, result)
             "sign" -> {
                 val payload = call.argument<String>("payload")
                 if (payload == null) {
                     result.error("INVALID_ARGS", "Missing payload", null)
                     return
                 }
-                sign(payload, result)
+                sign(keyAlias, payload, result)
             }
-            "getStorageLevel" -> getStorageLevel(result)
-            "deleteKey" -> deleteKey(result)
+            "getStorageLevel" -> getStorageLevel(keyAlias, result)
+            "deleteKey" -> deleteKey(keyAlias, result)
             else -> result.notImplemented()
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun generateKeyPair(result: MethodChannel.Result) {
+    private fun generateKeyPair(keyAlias: String, result: MethodChannel.Result) {
         try {
             val biometrics = checkNotNull(activity.getSystemService(BiometricManager::class.java))
             val readiness = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -90,7 +95,7 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
             val keyStore = KeyStore.getInstance("AndroidKeyStore")
             keyStore.load(null)
             if (keyStore.containsAlias(keyAlias)) {
-                checkedKey(keyStore)
+                checkedKey(keyAlias, keyStore)
                 val publicKey = keyStore.getCertificate(keyAlias).publicKey
                 // publicKey.encoded is X.509 SubjectPublicKeyInfo DER; the resolver
                 // verifies with .NET ECDsa.ImportFromPem, so PEM-wrap it.
@@ -125,7 +130,7 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
             )
             keyPairGenerator.initialize(builder.build())
             val keyPair = keyPairGenerator.generateKeyPair()
-            checkedKey(keyStore)
+            checkedKey(keyAlias, keyStore)
 
             result.success(mapOf(
                 "publicKey" to spkiPem(keyPair.public.encoded),
@@ -138,7 +143,7 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
     }
 
     @Suppress("DEPRECATION")
-    private fun checkedKey(store: KeyStore): PrivateKey {
+    private fun checkedKey(keyAlias: String, store: KeyStore): PrivateKey {
         val key = store.getKey(keyAlias, null) as PrivateKey
         val factory = KeyFactory.getInstance(key.algorithm, "AndroidKeyStore")
         val info = factory.getKeySpec(key, KeyInfo::class.java)
@@ -146,7 +151,7 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
         return key
     }
 
-    private fun sign(payload: String, result: MethodChannel.Result) {
+    private fun sign(keyAlias: String, payload: String, result: MethodChannel.Result) {
         if (cancelPrompt != null || activity.isFinishing || activity.isDestroyed) {
             result.error("SIGNING_FAILED", "Cannot start authentication", null)
             return
@@ -159,7 +164,7 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
             }
 
             val signature = Signature.getInstance("SHA256withECDSA")
-            signature.initSign(checkedKey(store))
+            signature.initSign(checkedKey(keyAlias, store))
             val signal = CancellationSignal()
             val attempt = SigningAttempt(signature) { accepted ->
                 cancelPrompt = null
@@ -204,16 +209,16 @@ class CryptoChannel(private val activity: Activity, messenger: BinaryMessenger) 
         }
     }
 
-    private fun getStorageLevel(result: MethodChannel.Result) {
+    private fun getStorageLevel(keyAlias: String, result: MethodChannel.Result) {
         try {
-            checkedKey(KeyStore.getInstance("AndroidKeyStore").apply { load(null) })
+            checkedKey(keyAlias, KeyStore.getInstance("AndroidKeyStore").apply { load(null) })
             result.success(mapOf("storageLevel" to "hardwareKeystore"))
         } catch (_: Exception) {
             result.error("KEY_UNAVAILABLE", "Device key unavailable", null)
         }
     }
 
-    private fun deleteKey(result: MethodChannel.Result) {
+    private fun deleteKey(keyAlias: String, result: MethodChannel.Result) {
         try {
             val keyStore = KeyStore.getInstance("AndroidKeyStore")
             keyStore.load(null)

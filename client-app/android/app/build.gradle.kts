@@ -1,3 +1,4 @@
+import java.util.Properties
 import java.util.Base64
 
 plugins {
@@ -8,6 +9,20 @@ plugins {
 
 val hosted = providers.gradleProperty("dart-defines").orNull.orEmpty()
     .split(",").any { String(Base64.getDecoder().decode(it), Charsets.UTF_8) == "APP_BRAND=saysoh" }
+
+// Run the same preflight as Xcode, before compiling any public binary.
+val releaseDefines = providers.gradleProperty("dart-defines").orElse("")
+val flutterProperties = Properties().apply {
+    rootProject.file("local.properties").inputStream().use { load(it) }
+}
+val checkRelease = tasks.register<Exec>("checkReleaseSettings") {
+    val sdk = flutterProperties.getProperty("flutter.sdk")
+    workingDir(rootProject.projectDir.parentFile)
+    environment("DART_DEFINES", releaseDefines.get())
+    commandLine("$sdk/bin/dart", "tool/release.dart")
+}
+tasks.matching { it.name == "preReleaseBuild" || it.name == "compileFlutterBuildRelease" }
+    .configureEach { dependsOn(checkRelease) }
 
 android {
     namespace = "dev.ohpp.ohpp_client"
@@ -36,13 +51,7 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
-        }
-    }
+    // Release remains unsigned until the operator provides signing.
 }
 
 kotlin {

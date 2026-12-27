@@ -69,6 +69,7 @@ public sealed class PortalController : OhppControllerBase
         if (user is null) return NotFound();
 
         var pendingCount = await _pendingRepo.CountPendingByUserIdAsync(UserId);
+        pendingCount += (await _pendingRepo.GetDelegatedPendingAsync(UserId, _clock.UtcNow, HttpContext.RequestAborted)).Count;
         var apps = await _appRepo.GetByUserIdAsync(UserId);
         var devices = await _deviceRepo.GetActiveByUserIdAsync(UserId);
 

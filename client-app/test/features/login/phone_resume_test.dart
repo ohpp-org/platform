@@ -25,6 +25,41 @@ class _FailingStorage extends Fake implements FlutterSecureStorage {
 
 void main() {
   test(
+    'return consent precedes resume and a mismatch needs separate setup',
+    () async {
+      var checks = 0;
+      var activations = 0;
+      final auth = AuthNotifier(
+        resume: (token, current) async {
+          checks++;
+          return PhoneResume.changed;
+        },
+        activate: (token) async {
+          activations++;
+          return true;
+        },
+      );
+      void login() => auth.login(
+        userId: 'user',
+        email: 'u@north.org',
+        accessToken: 'a',
+        confirmReturn: true,
+      );
+      login();
+      await auth.logout();
+      expect(checks, 0);
+      login();
+      expect(auth.state.state, AuthState.confirmReturn);
+      await auth.activate();
+      expect(checks, 1);
+      expect(auth.state.state, AuthState.changed);
+      expect(activations, 0);
+      await auth.activate();
+      expect(activations, 1);
+    },
+  );
+
+  test(
     'ID deletion failure still attempts bearer deletion and propagates',
     () async {
       final storage = _FailingStorage();
@@ -108,8 +143,12 @@ void main() {
           dio: dio,
           publicKey: () async => null,
         ),
-        PhoneResume.changed,
+        PhoneResume.missingKey,
       );
+      expect(PhoneResume.missingKey.recognizesInstallation, isFalse);
+      expect(PhoneResume.setup.recognizesInstallation, isFalse);
+      expect(PhoneResume.changed.recognizesInstallation, isTrue);
+      expect(PhoneResume.revoked.recognizesInstallation, isTrue);
       // An unreadable or incompatible key is different from a missing
       // credential. Never silently relink or reuse a previous bearer.
       await expectLater(

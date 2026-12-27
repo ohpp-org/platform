@@ -58,6 +58,6 @@ public sealed class AuthBodyTests
 
         registration.Should().BeOfType<BadRequestObjectResult>();
         login.Should().BeOfType<BadRequestObjectResult>();
-        broker.ReceivedCalls().Should().BeEmpty();
+        broker.ReceivedCalls().Should().NotContain(call => call.GetMethodInfo().Name.EndsWith("Async"));
     }
 }

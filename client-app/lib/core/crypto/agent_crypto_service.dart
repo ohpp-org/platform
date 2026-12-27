@@ -26,14 +26,17 @@ import 'package:pointycastle/export.dart';
 class AgentCryptoService implements DeviceKeyStore {
   final FlutterSecureStorage _storage;
 
-  static const _keyPrivateD = 'ohpp_agent_ec_private_d';
+  final String scope;
+  String get _keyPrivateD => '${scope}ohpp_agent_ec_private_d';
   static const _algorithm = 'ES256';
 
   ECPrivateKey? _privateKey;
   ECPublicKey? _publicKey;
 
-  AgentCryptoService({FlutterSecureStorage storage = const FlutterSecureStorage()})
-      : _storage = storage;
+  AgentCryptoService({
+    this.scope = '',
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+  }) : _storage = storage;
 
   static final ECDomainParameters _p256 = ECDomainParameters('prime256v1');
 
@@ -63,12 +66,15 @@ class AgentCryptoService implements DeviceKeyStore {
     final random = _secureRandom();
     signer.init(
       true,
-      ParametersWithRandom(PrivateKeyParameter<ECPrivateKey>(_privateKey!), random),
+      ParametersWithRandom(
+        PrivateKeyParameter<ECPrivateKey>(_privateKey!),
+        random,
+      ),
     );
 
-    final sig = signer.generateSignature(
-      Uint8List.fromList(utf8.encode(payload)),
-    ) as ECSignature;
+    final sig =
+        signer.generateSignature(Uint8List.fromList(utf8.encode(payload)))
+            as ECSignature;
 
     // The resolver verifies with .NET ECDsa.VerifyData, which expects the
     // IEEE-P1363 fixed-width r||s form (32 bytes each for P-256), base64url.
@@ -81,9 +87,10 @@ class AgentCryptoService implements DeviceKeyStore {
     }
     final rBytes = _toFixed32(sig.r);
     final sBytes = _toFixed32(s);
-    final raw = Uint8List(64)
-      ..setRange(0, 32, rBytes)
-      ..setRange(32, 64, sBytes);
+    final raw =
+        Uint8List(64)
+          ..setRange(0, 32, rBytes)
+          ..setRange(32, 64, sBytes);
     return _base64Url(raw);
   }
 
@@ -106,11 +113,9 @@ class AgentCryptoService implements DeviceKeyStore {
     if (await _loadKeyPair()) return;
 
     // Generate a fresh P-256 keypair and persist the private scalar.
-    final gen = KeyGenerator('EC')
-      ..init(ParametersWithRandom(
-        ECKeyGeneratorParameters(_p256),
-        _secureRandom(),
-      ));
+    final gen = KeyGenerator('EC')..init(
+      ParametersWithRandom(ECKeyGeneratorParameters(_p256), _secureRandom()),
+    );
     final pair = gen.generateKeyPair();
     _privateKey = pair.privateKey as ECPrivateKey;
     _publicKey = pair.publicKey as ECPublicKey;
@@ -162,17 +167,21 @@ class AgentCryptoService implements DeviceKeyStore {
     final q = key.Q!;
     final x = _toFixed32(q.x!.toBigInteger()!);
     final y = _toFixed32(q.y!.toBigInteger()!);
-    final point = Uint8List(65)
-      ..[0] = 0x04
-      ..setRange(1, 33, x)
-      ..setRange(33, 65, y);
+    final point =
+        Uint8List(65)
+          ..[0] = 0x04
+          ..setRange(1, 33, x)
+          ..setRange(33, 65, y);
 
     // AlgorithmIdentifier: id-ecPublicKey (1.2.840.10045.2.1) + prime256v1
     // (1.2.840.10045.3.1.7). SPKI = SEQUENCE { AlgId SEQUENCE { oid, oid },
     // BIT STRING(point) }. Build the DER by hand to avoid an extra dependency.
     final oidEcPublicKey = _der(0x06, _oidBytes([1, 2, 840, 10045, 2, 1]));
     final oidP256 = _der(0x06, _oidBytes([1, 2, 840, 10045, 3, 1, 7]));
-    final algId = _der(0x30, Uint8List.fromList([...oidEcPublicKey, ...oidP256]));
+    final algId = _der(
+      0x30,
+      Uint8List.fromList([...oidEcPublicKey, ...oidP256]),
+    );
     // BIT STRING: leading 0x00 "unused bits" octet before the point.
     final bitString = _der(0x03, Uint8List.fromList([0x00, ...point]));
     final spki = _der(0x30, Uint8List.fromList([...algId, ...bitString]));

@@ -27,7 +27,7 @@ public static class ServiceCollectionExtensions
         string resolverBaseUrl,
         string encryptionKey,
         IReadOnlyDictionary<string, string>? appIdOverrides = null,
-        int maxRegistrationsPerHour = 10)
+        int maxRegistrationsPerHour = 10, bool hosted = false)
     {
         // Configuration
         services.AddSingleton<IResolverConfiguration>(new ResolverConfigurationRecord(resolverBaseUrl, maxRegistrationsPerHour));
@@ -58,15 +58,18 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<IKeyEncryptor, AesKeyEncryptor>();
 
         // HTTP clients
-        services.AddHttpClient("AppMetadata")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-        services.AddHttpClient("RegistrationCallback")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+        foreach (var client in new[] { "AppMetadata", "RegistrationCallback" })
+        {
+            services.AddHttpClient(client, http => http.MaxResponseContentBufferSize = 1_048_576)
+                .ConfigurePrimaryHttpMessageHandler(() => hosted
+                    ? ProductionAppIdResolver.RequesterTransport()
+                    : new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        }
         services.AddScoped<IAppMetadataFetcher, HttpAppMetadataFetcher>();
         services.AddScoped<IRegistrationCallbackSender, HttpRegistrationCallbackSender>();
 
         // App ID resolution (maps domain-based appId to base URL)
-        services.AddSingleton<IAppIdResolver>(new DevModeAppIdResolver(
+        services.AddSingleton<IAppIdResolver>(hosted ? new ProductionAppIdResolver() : new DevModeAppIdResolver(
             appIdOverrides ?? new Dictionary<string, string>()));
 
         return services;

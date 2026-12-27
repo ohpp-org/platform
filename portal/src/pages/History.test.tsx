@@ -1,3 +1,4 @@
+import { setTokens } from '../auth/token'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -144,7 +145,7 @@ describe('History', () => {
     const user = userEvent.setup()
     renderHistory()
     await user.click(await screen.findByText('View this answer'))
-    if (mismatch === 'session') localStorage.setItem('ohpp_device_token', 'new-login')
+    if (mismatch === 'session') setTokens('new-login', 'refresh')
     await act(async () => finish(mismatch === 'missing' ? undefined! : {
       ...row, [mismatch]: 'different', answerSummary: 'Wrong answer',
     }))

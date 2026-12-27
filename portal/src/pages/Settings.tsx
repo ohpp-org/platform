@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api/client'
-import { clearTokens } from '../auth/token'
+import { signOut } from '../auth/token'
 import { Provider } from '../components/Brand'
 import { Recovery } from '../components/Recovery'
 import { ErrorState } from '../components/ErrorState'
@@ -24,7 +24,7 @@ export function Settings() {
         ) : <p role="status">Loading account…</p>}
         <p data-testid="ohpp.settings.resolver-info">Your provider · <strong><Provider /></strong></p>
         <button className="secondary" data-testid="ohpp.settings.logout"
-          onClick={() => { clearTokens(); window.location.replace('/login') }}>
+          onClick={() => void signOut()}>
           Sign out of this browser
         </button>
       </section>

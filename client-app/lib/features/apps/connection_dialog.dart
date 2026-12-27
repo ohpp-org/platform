@@ -163,7 +163,7 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
               ),
               const Divider(height: 28),
               Text('Account · ${_reviewedSession?.email ?? 'Unavailable'}'),
-              Text('Provider · $providerLabel'),
+              Text('Provider · ${providerLabel(context)}'),
               Text(
                 'Expires · ${MaterialLocalizations.of(context).formatMediumDate(invitation.expiry.toLocal())} · ${TimeOfDay.fromDateTime(invitation.expiry.toLocal()).format(context)}',
               ),

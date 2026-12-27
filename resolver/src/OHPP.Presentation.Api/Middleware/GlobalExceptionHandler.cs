@@ -29,9 +29,12 @@ public sealed class GlobalExceptionHandler
             // the ASP.NET OTel instrumentation would otherwise never see it as an
             // exception - so we record it on the active span explicitly, with the
             // OHPP request id when present so a crash is filterable in Grafana.
-            RecordExceptionOnActiveSpan(context, ex);
-
-            _logger.LogError(ex, "Unhandled exception on {Method} {Path}", context.Request.Method, context.Request.Path);
+            var environment = context.RequestServices?.GetService<IWebHostEnvironment>();
+            if (environment != null && !HostedPolicy.Required(environment))
+            {
+                RecordExceptionOnActiveSpan(context, ex);
+                _logger.LogError("Unhandled exception on {Method}", context.Request.Method);
+            }
             await HandleExceptionAsync(context, ex);
         }
     }

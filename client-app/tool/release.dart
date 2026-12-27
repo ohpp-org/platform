@@ -1,0 +1,43 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:ohpp_client/core/auth/provider_address.dart';
+
+// Xcode and Gradle receive the same comma-separated base64 definitions.
+// Refuse unexpected app settings before they can enter a release artifact.
+bool validRelease(String input) {
+  final flags = <String, String>{};
+  for (final encoded in input.split(',')) {
+    final entry = utf8.decode(base64Decode(encoded));
+    final separator = entry.indexOf('=');
+    if (separator < 1) return false;
+    final name = entry.substring(0, separator);
+    if (name.startsWith('FLUTTER_')) continue;
+    if (!{
+          'APP_BRAND',
+          'PROVIDER_NAME',
+          'RESOLVER_URL',
+          'LEGACY_PROVIDER_ORIGIN',
+          'OHPP_ANTI_AGENT_MODE',
+        }.contains(name) ||
+        flags.containsKey(name)) {
+      return false;
+    }
+    flags[name] = entry.substring(separator + 1);
+  }
+  return providerAddress(flags['RESOLVER_URL'] ?? '') != null &&
+      (!flags.containsKey('LEGACY_PROVIDER_ORIGIN') ||
+          providerAddress(flags['LEGACY_PROVIDER_ORIGIN']!) != null) &&
+      (flags['OHPP_ANTI_AGENT_MODE'] ?? 'real') == 'real';
+}
+
+void main() {
+  try {
+    if (validRelease(Platform.environment['DART_DEFINES'] ?? '')) return;
+  } on FormatException {
+    /* Never print a rejected value. */
+  }
+  stderr.writeln(
+    'Release configuration refused. Check the provider and public build settings.',
+  );
+  exitCode = 1;
+}

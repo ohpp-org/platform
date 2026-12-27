@@ -32,6 +32,18 @@ public sealed class DatabaseInitializationHostedService : IHostedService
         using var scope = _scopeFactory.CreateScope();
         var services = scope.ServiceProvider;
         var db = services.GetRequiredService<AppDbContext>();
+        if (HostedPolicy.Required(services.GetRequiredService<IHostEnvironment>()))
+        {
+            // Operators own schema changes, key provisioning and rotation.
+            // Retired verification keys remain available in JWKS.
+            var active = await db.SigningKeys.AsNoTracking().Where(k => k.IsActive).Take(2).ToListAsync(cancellationToken);
+            if (active is not [{ Algorithm: "ES256" } current] ||
+                current.KeyId != _configuration["Resolver:ExpectedSigningKeyId"] ||
+                (await db.Database.GetPendingMigrationsAsync(cancellationToken)).Any())
+                throw new InvalidOperationException("Hosted database or signing key is not ready.");
+            HostedPolicy.VerifyKey(services.GetRequiredService<IKeyEncryptor>().Decrypt(current.PrivateKeyPem), current.PublicKeyPem);
+            return;
+        }
         await db.Database.MigrateAsync(cancellationToken);
 
         var keyStore = services.GetRequiredService<IKeyStore>();

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using OHPP.Domain.Auth;
 using OHPP.Domain.Participation;
 
@@ -6,15 +5,6 @@ namespace OHPP.Services.Participation;
 
 public sealed class NotificationService : INotificationService
 {
-    // The SSE new_request payload must use the same camelCase field names as the
-    // GET /api/devices/me/pending HTTP response (which MVC serializes as camelCase).
-    // Raw System.Text.Json defaults to PascalCase; without this the mobile client
-    // parses nulls from the SSE frame and renders a blank request card.
-    private static readonly JsonSerializerOptions SseJsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    };
-
     private readonly INotificationChannel _channel;
     private readonly IPushNotificationSender _pushSender;
     private readonly IDeviceTokenRepository _deviceRepo;
@@ -37,18 +27,10 @@ public sealed class NotificationService : INotificationService
         PendingRequest request,
         CancellationToken cancellationToken = default)
     {
-        // Account-wide streams can outlive a device binding. Deliver protected
-        // content only through the authenticated, enrolment-filtered inbox.
-        if (request.RequiresDevice)
-        {
-            await _channel.NotifyDevicesAsync(userId, "pending_changed", "{}", cancellationToken);
-            return true;
-        }
-
-        var payload = JsonSerializer.Serialize(DeviceParticipationRequestMapper.Map(request), SseJsonOptions);
-
-        // SSE notification (for connected devices)
-        await _channel.NotifyDevicesAsync(userId, "new_request", payload, cancellationToken);
+        // A stream can outlive its device binding. Always re-fetch using
+        // current authorisation. No request content belongs on a lock screen.
+        await _channel.NotifyDevicesAsync(userId, "pending_changed", "{}", cancellationToken);
+        if (request.RequiresDevice) return true;
 
         // Push dispatch (for offline/background devices). Runs through the push
         // dispatcher seam, which is a no-op in dev/test and FCM in production.
@@ -62,14 +44,7 @@ public sealed class NotificationService : INotificationService
 
             if (pushTokens.Count > 0)
             {
-                var pushPayload = new PushPayload
-                {
-                    RequestId = request.Id,
-                    AppId = request.AppId,
-                    Summary = request.ActionSummary,
-                    Category = null // Category not stored on PendingRequest directly
-                };
-
+                var pushPayload = new PushPayload { RequestId = Guid.Empty, AppId = "", Summary = "" };
                 var failedTokens = await _pushSender.SendToUserDevicesAsync(pushTokens, pushPayload, cancellationToken);
 
                 // Clean up invalid tokens

@@ -4,7 +4,27 @@ import 'package:ohpp_client/shared/providers/auth_provider.dart';
 const hosted = String.fromEnvironment('APP_BRAND') == 'saysoh';
 const productName = hosted ? 'Saysoh' : 'Participation';
 
-String get providerLabel {
+class Operator extends InheritedWidget {
+  final String origin;
+  final Future<bool> Function(String) select;
+  final void Function(String) restart;
+  const Operator({
+    required this.origin,
+    required this.select,
+    required this.restart,
+    required super.child,
+    super.key,
+  });
+
+  static Operator? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<Operator>();
+  @override
+  bool updateShouldNotify(Operator oldWidget) => oldWidget.origin != origin;
+}
+
+String providerLabel(BuildContext context) {
+  final address = Operator.of(context)?.origin ?? providerOrigin;
+  if (address != providerOrigin) return address;
   const name = String.fromEnvironment('PROVIDER_NAME');
   return name.trim().isEmpty
       ? providerOrigin
@@ -61,7 +81,7 @@ class AboutProvider extends StatelessWidget {
     children: [
       if (showAddress)
         Text(
-          'Provider · $providerLabel',
+          'Provider · ${providerLabel(context)}',
           style: Theme.of(context).textTheme.bodySmall,
         ),
       TextButton(
@@ -73,7 +93,7 @@ class AboutProvider extends StatelessWidget {
                     scrollable: true,
                     title: const Brand(),
                     content: Text(
-                      'Your provider is $providerLabel.\n\n'
+                      'Your provider is ${providerLabel(context)}.\n\n'
                       'The Open Human Participation Protocol (OHPP) lets services ask questions through compatible providers. You can choose another provider and link your services there.\n\n'
                       'Your provider records replies. Each service decides what happens next. OHPP does not operate this app or certify your provider.',
                     ),

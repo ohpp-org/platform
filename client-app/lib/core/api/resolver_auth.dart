@@ -26,6 +26,39 @@ class ResolverAuth {
   final Dio _transport;
   final String _baseUrl;
 
+  Future<bool> usesEmailSetup() async {
+    final response = await _transport.get<dynamic>(
+      '$_baseUrl/api/auth/options',
+      options: Options(followRedirects: false, validateStatus: (_) => true),
+    );
+    if (response.statusCode == 404 || response.statusCode == 405) return false;
+    if (response.statusCode != 200 ||
+        response.data is! Map ||
+        response.data['emailSetup'] is! bool) {
+      throw const FormatException();
+    }
+    return response.data['emailSetup'] as bool;
+  }
+
+  Future<bool> sendSetup(String email, {required bool create}) async {
+    final action = create ? 'register' : 'recover';
+    final response = await _transport.post<dynamic>(
+      '$_baseUrl/api/auth/$action',
+      options: Options(followRedirects: false),
+      data: {'email': email},
+    );
+    return response.statusCode == 202;
+  }
+
+  Future<bool> logout(String refresh) async {
+    final response = await _transport.post<dynamic>(
+      '$_baseUrl/api/auth/logout',
+      options: Options(followRedirects: false),
+      data: {'refreshToken': refresh},
+    );
+    return response.statusCode == 204;
+  }
+
   Future<ResolverSession?> authenticate(
     String email,
     String password, {

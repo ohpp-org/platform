@@ -8,6 +8,7 @@ import 'package:ohpp_client/features/pending/pending_screen.dart';
 import 'package:ohpp_client/shared/models/attestation.dart';
 import 'package:ohpp_client/shared/models/participation_request.dart';
 import 'package:ohpp_client/shared/providers/attestation_service_provider.dart';
+import 'package:ohpp_client/shared/providers/history_provider.dart';
 import 'package:ohpp_client/shared/providers/pending_provider.dart';
 
 void main() {
@@ -37,6 +38,57 @@ void main() {
   }
 
   group('PendingScreen', () {
+    testWidgets('A previous receipt never covers the next answer', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final questions = [
+        _question,
+        {..._question, 'requestId': 'r2', 'summary': 'Return day?'},
+      ];
+      final sender = _Sender();
+      final history = _Records();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            pendingProvider.overrideWith(
+              (_) => PendingNotifier(dataSource: _StaticSource(questions)),
+            ),
+            attestationServiceProvider.overrideWithValue(sender),
+            historyProvider.overrideWith(
+              (_) => HistoryNotifier(dataSource: history),
+            ),
+          ],
+          child: const MaterialApp(home: PendingScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final summary in ['Visit day?', 'Return day?']) {
+        await tester.tap(find.text(summary));
+        await tester.pumpAndSettle();
+        expect(find.text('View record'), findsNothing);
+        await tester.tap(find.text('Friday'));
+        await tester.pumpAndSettle();
+        await review(tester);
+        final submit = find.byKey(const Key('detail-submit'));
+        await tester.ensureVisible(submit);
+        await tester.tap(submit);
+        await tester.pump();
+        questions.removeAt(0);
+        sender.result.complete(const SubmitResult(success: true));
+        await tester.pumpAndSettle();
+        sender.result = Completer<SubmitResult>();
+        expect(find.text('Response submitted'), findsOneWidget);
+        expect(find.text('View record'), findsOneWidget);
+      }
+      expect(find.text('No questions waiting'), findsOneWidget);
+      await tester.tap(find.text('View record'));
+      await tester.pumpAndSettle();
+      expect(history.fetched, ['r2']);
+      expect(find.text('Answer record'), findsOneWidget);
+    });
+
     testWidgets('Outstanding answers replace the empty inbox panel', (
       tester,
     ) async {
@@ -420,7 +472,7 @@ class _RecoveringSource extends _StaticSource {
 }
 
 class _Sender implements AttestationService {
-  final result = Completer<SubmitResult>();
+  var result = Completer<SubmitResult>();
   final answers = <String?>[];
   bool Function()? current;
   @override
@@ -437,4 +489,17 @@ class _Sender implements AttestationService {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Records extends Fake implements HistoryDetailDataSource {
+  final fetched = <String>[];
+  @override
+  Future<Map<String, dynamic>> fetchDetail(String requestId) async {
+    fetched.add(requestId);
+    return {
+      'appId': 'repairs.test',
+      'requestId': requestId,
+      'status': 'resolved',
+    };
+  }
 }

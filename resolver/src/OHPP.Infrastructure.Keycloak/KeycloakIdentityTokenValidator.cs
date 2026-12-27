@@ -31,6 +31,18 @@ public sealed class KeycloakIdentityTokenValidator : IIdentityTokenValidator
             throw new SecurityTokenValidationException("Token validation failed");
 
         var claims = principal.Claims;
+        if (_options.RequireVerifiedEmail &&
+            (!claims.TryGetValue("email_verified", out var verified) || verified is not true ||
+             !claims.TryGetValue("email", out var address) || address is not string emailAddress ||
+             EmailCredentials.ValidateEmail(emailAddress) != null ||
+             !claims.TryGetValue("typ", out var type) || type?.ToString() != "Bearer" ||
+             !claims.TryGetValue("azp", out var client) ||
+             client?.ToString() != _options.TokenClientId ||
+             !claims.TryGetValue("iat", out var issued) || !long.TryParse(issued?.ToString(), out var iat) ||
+             iat > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 30 ||
+             !claims.TryGetValue("exp", out var expiry) || !long.TryParse(expiry?.ToString(), out var exp) ||
+             iat < 1 || exp <= iat || exp - iat > 300))
+            throw new SecurityTokenValidationException("Invalid session");
         var sub = claims.TryGetValue("sub", out var subVal) ? subVal?.ToString() : null;
         var email = claims.TryGetValue("email", out var emailVal) ? emailVal?.ToString() : null;
         var name = claims.TryGetValue("preferred_username", out var nameVal) ? nameVal?.ToString() : null;
@@ -39,7 +51,7 @@ public sealed class KeycloakIdentityTokenValidator : IIdentityTokenValidator
         if (string.IsNullOrEmpty(name) && claims.TryGetValue("name", out var fullName))
             name = fullName?.ToString();
 
-        if (string.IsNullOrEmpty(sub))
+        if (string.IsNullOrWhiteSpace(sub))
             throw new SecurityTokenValidationException("Token missing 'sub' claim");
 
         return new IdentityTokenClaims
@@ -55,7 +67,9 @@ public sealed class KeycloakIdentityTokenValidator : IIdentityTokenValidator
         if (_validationParams is not null)
             return _validationParams;
 
-        var jwksUrl = $"{_options.Authority.TrimEnd('/')}/protocol/openid-connect/certs";
+        var realmUrl = _options.ServerBaseUrl is { } server
+            ? $"{server.TrimEnd('/')}/realms/{_options.Realm}" : _options.Authority.TrimEnd('/');
+        var jwksUrl = $"{realmUrl}/protocol/openid-connect/certs";
         var response = await _httpClient.GetStringAsync(jwksUrl, cancellationToken);
         var jwks = new JsonWebKeySet(response);
 
@@ -64,7 +78,7 @@ public sealed class KeycloakIdentityTokenValidator : IIdentityTokenValidator
             ValidateIssuerSigningKey = true,
             IssuerSigningKeys = jwks.GetSigningKeys(),
             ValidateIssuer = true,
-            ValidIssuers = BuildValidIssuers(_options.Authority),
+            ValidIssuers = _options.RequireVerifiedEmail ? [_options.Authority] : BuildValidIssuers(_options.Authority),
             ValidateAudience = _options.ValidateAudience,
             ValidAudience = _options.Audience,
             ValidateLifetime = true,

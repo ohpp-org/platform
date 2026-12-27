@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io';
+import 'package:dio/dio.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -168,35 +168,43 @@ class _AppLifecycleManagerState extends ConsumerState<AppLifecycleManager>
 /// endpoint and yields the response body as UTF-8 text chunks. The [SseClient]
 /// feeds these chunks to its frame parser.
 class HttpSseConnectionProvider implements SseConnectionProvider {
-  HttpClient? _client;
+  HttpSseConnectionProvider(this.transport);
+  final Dio transport;
+  CancelToken? _cancel;
 
   @override
   Stream<String> connect(String url, Map<String, String> headers) async* {
-    final client = HttpClient();
-    _client = client;
-    // No idle timeout: SSE is a long-lived stream (server sends 15s heartbeats).
-    client.idleTimeout = const Duration(hours: 1);
-
-    final request = await client.getUrl(Uri.parse(url));
-    headers.forEach(request.headers.set);
-    request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-    // Ask the server not to buffer.
-    request.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
-
-    final response = await request.close();
-    if (response.statusCode != 200) {
-      client.close(force: true);
-      _client = null;
-      throw HttpException('SSE connect failed: HTTP ${response.statusCode}');
+    final cancel = _cancel = CancelToken();
+    try {
+      final response = await transport.get<ResponseBody>(
+        url,
+        cancelToken: cancel,
+        options: Options(
+          responseType: ResponseType.stream,
+          followRedirects: false,
+          receiveTimeout: Duration.zero,
+          headers: {
+            ...headers,
+            'Accept': 'text/event-stream',
+            'Cache-Control': 'no-cache',
+          },
+        ),
+      );
+      if (response.statusCode != 200 ||
+          response.data == null ||
+          cancel.isCancelled) {
+        return;
+      }
+      yield* response.data!.stream.cast<List<int>>().transform(utf8.decoder);
+    } on DioException {
+      // Disconnect can race the HTTP handshake after the listener detached.
+      if (!cancel.isCancelled) rethrow;
     }
-
-    // Stream decoded text chunks until the connection ends or is cancelled.
-    yield* response.transform(const Utf8Decoder(allowMalformed: true));
   }
 
   @override
   void disconnect() {
-    _client?.close(force: true);
-    _client = null;
+    _cancel?.cancel();
+    _cancel = null;
   }
 }

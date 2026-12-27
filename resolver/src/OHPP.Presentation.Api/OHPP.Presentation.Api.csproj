@@ -37,7 +37,7 @@
     <PropertyGroup>
       <RepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../../../..'))</RepoRoot>
     </PropertyGroup>
-    <Exec Command="&quot;$(RepoRoot)/.tools/swagger&quot; tofile --output &quot;$(RepoRoot)/platform/resolver/swagger.json&quot; &quot;$(TargetPath)&quot; v1" EnvironmentVariables="Startup__ContractGeneration=true" />
+    <Exec Command="&quot;$(RepoRoot)/.tools/swagger&quot; tofile --output &quot;$(RepoRoot)/platform/resolver/swagger.json&quot; &quot;$(TargetPath)&quot; v1" EnvironmentVariables="ASPNETCORE_ENVIRONMENT=Development;Startup__ContractGeneration=true" />
   </Target>
 
 </Project>

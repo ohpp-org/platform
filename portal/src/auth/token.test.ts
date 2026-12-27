@@ -10,10 +10,11 @@ import {
   setTokens,
   startTokenRefreshTimer,
   signInPath,
+  signOut,
 } from './token'
 
 function jwt(expiresAtSeconds: number): string {
-  const payload = btoa(JSON.stringify({ exp: expiresAtSeconds }))
+  const payload = btoa(JSON.stringify({ exp: expiresAtSeconds, sub: 'account' }))
     .replaceAll('+', '-')
     .replaceAll('/', '_')
     .replaceAll('=', '')
@@ -31,6 +32,46 @@ describe('Portal token lifecycle', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps credentials only in this tab’s memory and invalidates a stale tab', () => {
+    setTokens(jwt(nowSeconds + 600), jwt(nowSeconds + 1800))
+    for (const storage of [localStorage, sessionStorage]) {
+      expect(storage.getItem('ohpp_device_token')).toBeNull()
+      expect(storage.getItem('ohpp_refresh_token')).toBeNull()
+      for (let i = 0; i < storage.length; i++) expect(storage.getItem(storage.key(i)!)).not.toContain('signature')
+    }
+    localStorage.setItem('ohpp_session_id', 'other')
+    expect(getAccessToken()).toBeNull()
+    expect(getRefreshToken()).toBeNull()
+    clearTokens()
+    expect(localStorage.getItem('ohpp_session_id')).toBe('other')
+  })
+
+  it('signs out locally immediately and preserves the warning when provider logout fails', async () => {
+    const replace = vi.fn()
+    const hidden = vi.fn()
+    window.addEventListener('ohpp-signout', hidden)
+    const original = window
+    vi.stubGlobal('window', { location: { replace }, dispatchEvent: original.dispatchEvent.bind(original) })
+    try {
+      setTokens(jwt(nowSeconds + 900), jwt(nowSeconds + 1800))
+      let finish!: (response: Response) => void
+      const request = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+      vi.stubGlobal('fetch', request)
+      const first = signOut()
+      void signOut()
+      expect(hidden).toHaveBeenCalledOnce()
+      expect(getAccessToken()).toBeNull()
+      expect(replace).not.toHaveBeenCalled()
+      finish(new Response(null, { status: 503 }))
+      await first
+      expect(request).toHaveBeenCalledOnce()
+      expect(replace).toHaveBeenCalledWith('/login?local-signout')
+    } finally {
+      original.removeEventListener('ohpp-signout', hidden)
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('Token_HasValidSession_UsesLiveAccessToken', () => {
     setTokens(jwt(nowSeconds + 600), jwt(nowSeconds + 1800))
     expect(hasValidSession()).toBe(true)
@@ -46,8 +87,8 @@ describe('Portal token lifecycle', () => {
     const refreshedAccess = jwt(nowSeconds + 900)
     const refreshedRefresh = jwt(nowSeconds + 3600)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      access_token: refreshedAccess,
-      refresh_token: refreshedRefresh,
+      userId: 'account', accessToken: refreshedAccess,
+      refreshToken: refreshedRefresh,
     }), { status: 200 })))
 
     expect(await ensureFreshToken()).toBe(refreshedAccess)
@@ -57,8 +98,8 @@ describe('Portal token lifecycle', () => {
   it('Token_RefreshAccessToken_DeduplicatesConcurrentRequests', async () => {
     setTokens(jwt(nowSeconds + 30), jwt(nowSeconds + 1800))
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      access_token: jwt(nowSeconds + 900),
-      refresh_token: jwt(nowSeconds + 3600),
+      userId: 'account', accessToken: jwt(nowSeconds + 900),
+      refreshToken: jwt(nowSeconds + 3600),
     }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -71,13 +112,13 @@ describe('Portal token lifecycle', () => {
     setTokens(jwt(nowSeconds + 30), jwt(nowSeconds + 1800))
     let finish!: (body: unknown) => void
     const json = vi.fn(() => new Promise(resolve => { finish = resolve }))
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, headers:new Headers({'content-type':'application/json', 'content-length':'56'}), json }))
 
     const pending = ensureFreshToken()
-    await Promise.resolve()
+    await vi.waitFor(() => expect(json).toHaveBeenCalled())
     expect(json).toHaveBeenCalled()
     clearTokens()
-    finish({ access_token: jwt(nowSeconds + 900), refresh_token: jwt(nowSeconds + 3600) })
+    finish({ userId: 'account', accessToken: jwt(nowSeconds + 900), refreshToken: jwt(nowSeconds + 3600) })
 
     expect(await pending).toBeNull()
     expect(getAccessToken()).toBeNull()
@@ -87,7 +128,7 @@ describe('Portal token lifecycle', () => {
   it.each([200, 401])('ignores a delayed %i from the prior login', async status => {
     setTokens(jwt(nowSeconds + 30), jwt(nowSeconds + 1800))
     const fetchMock = vi.fn().mockResolvedValue(Response.json({
-      access_token: jwt(nowSeconds + 900), refresh_token: jwt(nowSeconds + 3600),
+      userId: 'account', accessToken: jwt(nowSeconds + 900), refreshToken: jwt(nowSeconds + 3600),
     }, { status }))
     vi.stubGlobal('fetch', fetchMock)
     const pending = refreshAccessToken()
@@ -105,7 +146,7 @@ describe('Portal token lifecycle', () => {
     const access = jwt(nowSeconds + 900)
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(new Response(null, { status: 401 }))
-      .mockResolvedValueOnce(Response.json({ access_token: access, refresh_token: jwt(nowSeconds + 3600) })))
+      .mockResolvedValueOnce(Response.json({ userId: 'account', accessToken: access, refreshToken: jwt(nowSeconds + 3600) })))
     const previous = refreshAccessToken()
     setTokens(jwt(nowSeconds + 20), jwt(nowSeconds + 1900))
     expect(await ensureFreshToken()).toBe(access)

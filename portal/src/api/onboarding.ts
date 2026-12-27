@@ -5,5 +5,8 @@ import type { paths } from './schema'
 // Neither operation should inherit an ambient token or replay on a 401.
 export const onboarding = createClient<paths>({
   baseUrl: window.location.origin,
+  redirect: 'error',
+  referrerPolicy: 'no-referrer',
+  cache: 'no-store',
   fetch: request => fetch(request),
 })

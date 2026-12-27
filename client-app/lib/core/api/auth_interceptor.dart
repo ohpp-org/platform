@@ -36,7 +36,13 @@ class AuthInterceptor extends Interceptor {
     await pendingWrite;
   }
 
-  void startSession() {
+  String? _subject;
+  String _prefix = '';
+  String key(String name) => '$_prefix$name';
+
+  void startSession({String? subject, String prefix = ''}) {
+    _subject = subject;
+    _prefix = prefix;
     _session = Object();
     _refresh = null;
   }
@@ -59,7 +65,7 @@ class AuthInterceptor extends Interceptor {
     if (!_current(options)) return handler.reject(_stale(options));
     final token =
         _isDeviceScoped(options.path)
-            ? await _storage.read(key: 'ohpp_device_token')
+            ? await _storage.read(key: key('ohpp_device_token'))
             : await validToken();
     if (!_current(options)) return handler.reject(_stale(options));
     if (token != null) {
@@ -89,7 +95,7 @@ class AuthInterceptor extends Interceptor {
     if (!_current(request)) return handler.reject(_stale(request));
     if (err.response?.statusCode != 401) return handler.next(err);
     if (_isDeviceScoped(request.path)) {
-      final current = await _storage.read(key: 'ohpp_device_token');
+      final current = await _storage.read(key: key('ohpp_device_token'));
       if (_current(request) &&
           request.headers['Authorization'] ==
               (current == null ? null : 'Bearer $current')) {
@@ -119,14 +125,14 @@ class AuthInterceptor extends Interceptor {
     final session = _session;
     if (session == null) return null;
     final expiry = DateTime.tryParse(
-      await _storage.read(key: 'token_expires_at') ?? '',
+      await _storage.read(key: key('token_expires_at')) ?? '',
     );
     if (session != _session) return null;
     if (_refresh != null ||
         (expiry != null && expiry.difference(DateTime.now()).inSeconds < 60)) {
       return _refreshToken(session);
     }
-    final token = await _storage.read(key: 'access_token');
+    final token = await _storage.read(key: key('access_token'));
     return session == _session ? token : null;
   }
 
@@ -137,28 +143,33 @@ class AuthInterceptor extends Interceptor {
 
   Future<String?> _renew(Object session) async {
     try {
-      final refreshToken = await _storage.read(key: 'refresh_token');
+      final refreshToken = await _storage.read(key: key('refresh_token'));
       if (refreshToken == null || session != _session) return null;
       final response = await _transport.post<Map<String, dynamic>>(
         refreshUrl,
-        options: Options(contentType: 'application/json'),
+        options: Options(
+          contentType: 'application/json',
+          followRedirects: false,
+        ),
         data: {'refreshToken': refreshToken},
       );
       final data = response.data;
       if (session != _session || response.statusCode != 200 || data == null) {
         return null;
       }
+      if (_subject != null && data['userId'] != _subject) return null;
       final access = data['accessToken'] as String;
+      if (access.trim().isEmpty) return null;
       final rotated = data['refreshToken'] as String?;
       final seconds = (data['expiresInSeconds'] as num?)?.toInt() ?? 300;
       final expiry = DateTime.now().toUtc().add(Duration(seconds: seconds));
       _writing = true;
       await Future.wait([
-        _storage.write(key: 'access_token', value: access),
+        _storage.write(key: key('access_token'), value: access),
         if (rotated != null)
-          _storage.write(key: 'refresh_token', value: rotated),
+          _storage.write(key: key('refresh_token'), value: rotated),
         _storage.write(
-          key: 'token_expires_at',
+          key: key('token_expires_at'),
           value: expiry.toIso8601String(),
         ),
       ]);
