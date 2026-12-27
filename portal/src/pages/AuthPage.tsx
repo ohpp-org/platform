@@ -3,8 +3,8 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { onboarding } from '../api/onboarding'
 import { setTokens } from '../auth/token'
-import { Logo } from '../components/Logo'
-import { ThemeToggle } from '../components/ThemeToggle'
+import { InvitationStage, Provider, PublicPage } from '../components/Brand'
+import { Recovery } from '../components/Recovery'
 import { invitationHash, readInvitation } from '../invitation'
 
 export function AuthPage({ register = false }: { register?: boolean }) {
@@ -49,31 +49,21 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col px-5 pb-12">
-      <header className="flex items-center justify-between py-6">
-        <div className="wordmark"><Logo size={40} />OHPP</div>
-        <ThemeToggle />
-      </header>
-      <div className="my-auto grid items-center gap-8 py-5 md:grid-cols-2 md:gap-16">
-        <div className="space-y-4">
-          <p className="eyebrow">Open Human Participation Protocol</p>
-          <p className="text-3xl font-bold tracking-tight sm:text-5xl sm:leading-tight">
-            Questions from services <span className="highlight">you choose.</span>
-          </p>
-          <p className="muted max-w-md">Review invitations, answer questions and find your replies in one place. Each service confirms what happens next.</p>
+    <PublicPage>
+      <InvitationStage>
+        <div className="space-y-3">
+          <p className="eyebrow">{preview ? 'Connection invitation' : 'Your participation account'}</p>
+          <h1 className="page-title">{register ? 'Create your account' : 'Sign in'} <em>with your provider.</em></h1>
+          <p className="muted"><Provider /></p>
           {preview && (
             <p className="notice" data-testid="ohpp.auth.invitation">
               {preview.invitation
-                ? <>Invitation from <bdi className="font-semibold">{preview.invitation.domain}</bdi> (claimed domain, not verified). Review it after signing in. Signing in won’t connect the service.</>
+                ? <>This link claims to be from <bdi className="font-semibold">{preview.invitation.domain}</bdi>. The domain is not verified. Signing in won’t connect the service.</>
                 : preview.error}
             </p>
           )}
         </div>
-        <section className="panel space-y-5">
-          <div>
-            <h1 className="page-title">{register ? 'Create your account' : 'Sign in'}</h1>
-            <p className="muted mt-1 text-sm">Your provider · <bdi>{window.location.host}</bdi></p>
-          </div>
+        <section className="space-y-4">
           <form onSubmit={submit} className="space-y-4" aria-describedby={error ? 'auth-error' : undefined}>
             <label className="field">Email
               <input data-testid={`ohpp.${mode}.email`} type="email" name="email" autoComplete="email"
@@ -94,12 +84,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
               {register ? 'Already have an account? Sign in' : 'Create an account'}
             </Link>}
           </div>
-          <details className="muted text-sm">
-            <summary data-testid="ohpp.auth.help">Can’t sign in?</summary>
-            <p className="mt-2">Check the provider address above. For a forgotten password or lost access, contact your provider through its usual support channel. Never share your password or invitation. To use another provider, return to the service and choose it there.</p>
+          <details className="muted">
+            <summary className="py-2" data-testid="ohpp.auth.help">Can’t sign in or need a different provider?</summary>
+            <Recovery />
+            <p className="mt-2">To use a different provider, return to the service and choose it there. Request a fresh invitation.</p>
           </details>
         </section>
-      </div>
-    </main>
+      </InvitationStage>
+    </PublicPage>
   )
 }

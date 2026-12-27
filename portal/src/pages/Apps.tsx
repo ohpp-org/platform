@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type RegisteredApp } from '../api/client'
 import { ConfirmDialog } from '../components/ConfirmDialog'
@@ -7,12 +7,20 @@ import { ErrorState } from '../components/ErrorState'
 import { ListSkeleton } from '../components/Skeleton'
 import { formatDate } from '../utils/time'
 
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    checkConnection?: boolean
+  }
+}
+
 export function Apps() {
+  const checkConnection = useLocation({ select: location => location.state.checkConnection })
   const queryClient = useQueryClient()
   const [target, setTarget] = useState<RegisteredApp | null>(null)
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['registered-apps'],
     queryFn: api.getRegisteredApps,
+    refetchOnMount: 'always', networkMode: 'always', retry: false,
   })
   const disconnect = useMutation({
     mutationFn: (service: RegisteredApp) => api.revokeApp(service.id),
@@ -20,13 +28,20 @@ export function Apps() {
       queryClient.invalidateQueries({ queryKey: [key] }))),
   })
 
-  if (isLoading) return <ListSkeleton count={2} />
+  if (isLoading || (checkConnection && isFetching)) return <ListSkeleton count={2} />
   if (error) return <ErrorState message="We couldn’t load your services." onRetry={() => refetch()} />
   const services = data?.filter(service => service.isActive) ?? []
 
   return (
     <div className="reading">
+      <p className="eyebrow">Who can ask</p>
       <h1 className="page-title" data-testid="ohpp.apps.heading">Connected services</h1>
+      {checkConnection && <section role="status" className="notice space-y-2" data-testid="ohpp.apps.reconcile">
+        <h2 className="text-xl">Check your connection</h2>
+        <p>This list shows active services. An earlier connection can still appear here even if the latest invitation failed.</p>
+        <p>Check with the service before trying again. If you still need to connect, get a fresh invitation.</p>
+        <button type="button" className="text-link" onClick={() => void refetch()}>Refresh services</button>
+      </section>}
       <p className="muted">Choose who can send you questions. Check the domain as well as the service name.</p>
       <Link className="primary" to="/register-app" data-testid="ohpp.apps.connect">Connect a service</Link>
       {disconnect.isError && <p role="alert" className="problem">We couldn’t confirm the disconnection. Refresh this page before trying again.</p>}

@@ -1,8 +1,21 @@
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
+let saysoh = false
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'portal-brand',
+    configResolved(config) { saysoh = config.env.VITE_PORTAL_BRAND === 'saysoh' },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        return saysoh
+          ? html.replace('/favicon.svg', '/saysoh.svg').replace('<title>Portal</title>', '<title>Saysoh</title>')
+          : html
+      },
+    },
+  }],
   test: {
     environment: 'jsdom',
     environmentOptions: { jsdom: { url: 'http://localhost' } },

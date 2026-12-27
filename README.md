@@ -21,7 +21,27 @@ make workspace DEST=../ohpp-build
 dotnet build ../ohpp-build/platform/resolver/src/OHPP.Presentation.Api/OHPP.Presentation.Api.csproj -c Release
 ```
 
-When building Portal, set the optional `VITE_PROVIDER_NAME` environment variable or Docker build argument to the operator’s public name. Answer reviews and records show the Portal host when this is unset. The requester’s domain is shown separately.
+## Preview the web app
+
+Portal uses a neutral identity by default. Set `VITE_PORTAL_BRAND=saysoh` for the Saysoh edition. Both use the same routes, account controls and Resolver API. Each service remains responsible for what happens after a reply.
+
+With Node.js 22 and npm, run these commands from the repository root to preview Saysoh locally.
+
+```sh
+npm --prefix portal ci
+VITE_PORTAL_BRAND=saysoh npm --prefix portal run build
+npm --prefix portal run preview -- --host 127.0.0.1
+```
+
+Open `/login` on the displayed local URL. Preview serves static files. Sign-in and other account actions need the provider’s same-origin API and identity service. For development with a local Resolver on port 5000, use `VITE_PORTAL_BRAND=saysoh npm --prefix portal run dev`. Omit the brand setting to build or run the neutral edition.
+
+These optional values are public. Pass them as environment variables when running Vite or as Docker build arguments when building the Portal image. Rebuild after changing them. Never include secrets or personal data.
+
+| Setting | Purpose |
+| --- | --- |
+| `VITE_PORTAL_BRAND` | Only `saysoh` selects the Saysoh name, artwork and icon. |
+| `VITE_PROVIDER_NAME` | Operator’s public name. Defaults to the Portal host. The requester’s domain appears separately. |
+| `VITE_RECOVERY_URL` | Trusted HTTPS page for the provider’s own recovery process. Portal opens it without sending a referrer or adding account or invitation data. With no valid URL, people see instructions for contacting the provider. |
 
 ## What gets built
 

@@ -92,17 +92,18 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
     const summary = choice ? names.join(', ') : instant ? timestamp(instant.getTime()) : value
     return (
       <div className="space-y-4">
-        <div className="space-y-2 rounded-xl bg-blue-50 p-4 dark:bg-blue-950/60">
-          <h3 tabIndex={-1} ref={focusOnMount} className="text-lg font-bold">Review your answer</h3>
+        <div className="panel space-y-4">
+          <h3 tabIndex={-1} ref={focusOnMount} className="eyebrow">Review your answer</h3>
           {acknowledge ? acknowledgement : masked
             ? <p>Answer hidden. Your provider and the service can read it.</p>
-            : <p dir="auto" className="whitespace-pre-wrap text-xl font-semibold">{summary}</p>}
-          <dl className="grid gap-2 pt-2 sm:grid-cols-2">
+            : <p dir="auto" className="whitespace-pre-wrap text-3xl font-bold tracking-tight">{summary}</p>}
+          <dl className="facts">
             <div><dt>Send to</dt><dd><bdi>{appId}</bdi></dd></div>
             <div><dt>Via your provider</dt><dd><bdi>{providerName}</bdi></dd></div>
           </dl>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <p className="muted">The service receives your answer and how it was given. Only the service can confirm what happens next.</p>
+        <div className="grid gap-2">
           <button type="button" className={secondary} onClick={() => {
             setReviewing(false)
             onEdit()
@@ -122,14 +123,12 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
   return (
     <div className="space-y-4">
       {acknowledge ? acknowledgement : choice ? (
-        <fieldset className="min-w-0 space-y-2">
-          <legend className="mb-2 text-sm font-semibold">{multi ? 'Choose one or more' : 'Choose one answer'}</legend>
+        <fieldset className="min-w-0 space-y-3">
+          <legend className="mb-3 text-lg font-semibold">{multi ? 'Choose one or more' : 'Choose one answer'}</legend>
           {options.map(option => {
             const active = selected.includes(option.key)
             const disabled = !!option.freeText || !option.key?.trim() || !option.label?.trim()
-            const style = `flex min-h-12 w-full items-center gap-3 rounded-xl border px-4 py-3 text-left font-medium ${active
-              ? 'border-[#184BEB] bg-blue-50 text-blue-900 dark:border-blue-400 dark:bg-blue-950 dark:text-blue-100'
-              : 'border-slate-300 dark:border-slate-600'} ${disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:border-blue-500'}`
+            const style = `choice ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`
             const content = <span><bdi>{option.label}</bdi>{disabled && <span className={muted}> · {option.freeText ? 'Extra text isn’t supported here' : 'Unavailable'}</span>}</span>
             return multi ? (
               <label key={option.key} className={style}>
@@ -172,7 +171,8 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
           {value && !valid && <p role="alert">Enter a valid {type === 'datetime' ? 'local date and time' : 'answer'}.</p>}
         </div>
       )}
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <p className={muted}>Review your answer before sending.</p>
+      <div className="grid gap-2">
         <button
           type="button" className={primary} disabled={choice ? !selected.length : !acknowledge && !valid}
           data-testid="ohpp.pending.review" onClick={() => setReviewing(true)}
@@ -181,7 +181,7 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
         </button>
         {close}
       </div>
-      {children}
+      {children && <div className="flex flex-wrap items-start justify-between gap-x-4">{children}</div>}
     </div>
   )
 }

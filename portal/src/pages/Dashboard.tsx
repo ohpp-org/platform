@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api/client'
+import { providerName } from '../components/QuestionDetails'
 import { ErrorState } from '../components/ErrorState'
 import { DashboardSkeleton } from '../components/Skeleton'
 
@@ -32,11 +33,11 @@ export function Dashboard() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
-        <section className="panel flex flex-col items-start justify-center gap-5 sm:p-10">
-          <p className="eyebrow" data-testid="ohpp.dashboard.welcome">Welcome</p>
-          <h1 className="page-title sm:text-5xl" data-testid="ohpp.dashboard.heading">
-            {firstSteps ? 'Connect your first service' : pendingCount ? count + ' waiting' : 'No questions waiting'}
+      <div className="stage">
+        <section className="flex min-w-0 flex-col items-start justify-center gap-5">
+          <p className="eyebrow" data-testid="ohpp.dashboard.welcome"><bdi>{providerName}</bdi></p>
+          <h1 className="page-title" data-testid="ohpp.dashboard.heading">
+            {firstSteps ? <>Connect <em>your first service.</em></> : pendingCount ? <>{count} <em>waiting</em></> : <>No questions <em>waiting.</em></>}
           </h1>
           {devices.isError ? (
             <ErrorState message="We couldn’t check where you can answer." onRetry={() => devices.refetch()} />
@@ -44,7 +45,7 @@ export function Dashboard() {
             <p role="status">Checking devices…</p>
           ) : keyed ? (
             <p className="notice" data-testid="ohpp.dashboard.handoff">
-              Open OHPP on your enrolled device to answer. You can manage your account here, but you can’t reply or assign questions in this browser while a device key is active.
+              Open the app on your enrolled device to answer. You can manage your account here, but you can’t reply or assign questions in this browser while a device key is active.
             </p>
           ) : (
             <p className="muted max-w-md">{firstSteps
@@ -59,7 +60,7 @@ export function Dashboard() {
             {keyed && <Link className="text-link" to="/devices" data-testid="ohpp.dashboard.devices">Manage devices</Link>}
           </div>
         </section>
-        <section className="rounded-2xl bg-brand-dark p-6 text-white dark:border dark:border-slate-700 sm:p-8">
+        <section className="bubble">
           <h2 className="text-xl font-bold">{firstSteps ? 'How it works' : 'Your next steps'}</h2>
           {firstSteps ? (
             <ol className="mt-5 space-y-5">
@@ -69,8 +70,8 @@ export function Dashboard() {
                 ['Find the record', 'Open History to review your reply. Check the outcome with the service.'],
               ].map(([title, detail], index) => (
                 <li key={title} className="flex gap-4">
-                  <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-primary font-bold">{index + 1}</span>
-                  <div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-slate-200">{detail}</p></div>
+                  <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-white font-bold text-brand-primary">{index + 1}</span>
+                  <div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-blue-50">{detail}</p></div>
                 </li>
               ))}
             </ol>
@@ -78,11 +79,11 @@ export function Dashboard() {
             <div className="mt-4 divide-y divide-white/20">
               <Link className="block py-4 hover:underline" to="/history" data-testid="ohpp.dashboard.history">
                 <strong>Review history →</strong>
-                <span className="mt-1 block text-sm text-slate-200">Find previous replies. Check with the service for the outcome.</span>
+                <span className="mt-1 block text-sm text-blue-50">Find previous replies. Check with the service for the outcome.</span>
               </Link>
               <Link className="block py-4 hover:underline" to="/apps" data-testid="ohpp.dashboard.services">
                 <strong>Manage services →</strong>
-                <span className="mt-1 block text-sm text-slate-200">Connect another service or stop future questions from one you no longer use.</span>
+                <span className="mt-1 block text-sm text-blue-50">Connect another service or stop future questions from one you no longer use.</span>
               </Link>
             </div>
           )}
