@@ -233,6 +233,9 @@ class PendingScreen extends ConsumerWidget {
     Map<String, dynamic> item,
     ParticipationRequest request,
   ) async {
+    // A receipt action belongs to the previous question. History keeps
+    // the record available while this sheet takes over the screen.
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
     // A refresh can remove or replace a request during review. Never carry a
     // draft to different content or a different device requirement.
     final account = ref.read(authProvider);
@@ -343,6 +346,8 @@ class PendingScreen extends ConsumerWidget {
       ..clearSnackBars()
       ..showSnackBar(
         SnackBar(
+          persist: false,
+          duration: const Duration(seconds: 8),
           action:
               result.queued
                   ? null
