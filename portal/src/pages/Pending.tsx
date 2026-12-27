@@ -6,9 +6,9 @@ import { ErrorState } from '../components/ErrorState'
 import { PendingSkeleton } from '../components/Skeleton'
 import { SaveChoiceForm, SavedChoices } from '../components/SavedChoices'
 import { QuestionAnswer, type Answer, type PendingRequest } from '../components/QuestionAnswer'
-import { link, muted, plainText, primary, Reference, secondary, surface, timestamp } from '../components/QuestionDetails'
+import { readRecord, recordScope, ViewAnswer } from '../components/AnswerRecord'
+import { focusOnMount, link, muted, plainText, primary, providerName, recordedMessage, Reference, secondary, surface, timestamp } from '../components/QuestionDetails'
 
-const pendingKey = ['web-approvals-pending']
 const poll = 3000
 
 async function getInbox(signal: AbortSignal, checkPolicy: boolean): Promise<PendingRequest[] | null> {
@@ -17,7 +17,7 @@ async function getInbox(signal: AbortSignal, checkPolicy: boolean): Promise<Pend
     if (!response.ok || !data) throw new Error('Status unavailable')
     if ((data as { enabled: boolean }).enabled !== true) return null
   }
-  const { data, response } = await client.GET('/api/web-approvals/pending', { signal })
+  const { data, response } = await client.GET('/api/web-approvals/pending', { signal, cache: 'no-store' })
   if (response.status === 403 || response.status === 401) return null
   if (!response.ok || !Array.isArray(data)) throw new Error('Questions unavailable')
   return (data as PendingRequest[]).map(request => request.requiresDevice ? {
@@ -40,13 +40,16 @@ export function Pending() {
 }
 
 type Outcome = 'sending' | 'assigning' | 'assigned' | 'sent' | 'rejected' | 'assignmentFailed' | 'uncertain' | 'conflict' | 'expired'
+type Submission = { state: Outcome; appId: string; delegatedToMe?: boolean | null }
 type Action = { answer: Answer } | { delegateUserId: string }
 
 function BrowserPending() {
   const cache = useQueryClient()
-  const [outcomes, setOutcomes] = useState(new Map<string, Outcome>())
+  const [scope] = useState(recordScope)
+  const pendingKey = ['web-approvals-pending', scope]
+  const [outcomes, setOutcomes] = useState(new Map<string, Submission>())
   const busy = useRef(false)
-  const sending = [...outcomes.values()].some(state => state === 'sending' || state === 'assigning')
+  const sending = [...outcomes.values()].some(({ state }) => state === 'sending' || state === 'assigning')
   const inbox = useQuery({
     queryKey: pendingKey,
     // The pending endpoint checks eligibility on every poll. Recheck status
@@ -58,58 +61,73 @@ function BrowserPending() {
     staleTime: 0, gcTime: 0, retry: false,
   })
 
-  function update(id: string, outcome?: Outcome) {
+  function update({ id, appId, delegatedToMe }: PendingRequest, state?: Outcome) {
     setOutcomes(previous => {
       const next = new Map(previous)
-      if (outcome) next.set(id, outcome)
+      if (state) next.set(id, { state, appId, delegatedToMe })
       else next.delete(id)
       return next
     })
   }
 
+  async function checkStatus(request: PendingRequest) {
+    if (busy.current) return
+    // Cancelling a refetch can restore a successful, pre-send list. Require
+    // a new server response before enabling another review.
+    const updates = () => cache.getQueryState(pendingKey)?.dataUpdateCount ?? 0
+    const before = updates()
+    const result = await inbox.refetch()
+    if (!result.isSuccess || updates() <= before || recordScope() !== scope) return
+    const current = result.data?.find(item => item.id === request.id && item.appId === request.appId)
+    if (current && !current.requiresDevice && (!current.delegatedTo || current.delegatedToMe)) update(request)
+  }
+
   // Keep answers out of the mutation cache. Never replay a write on reconnect.
   async function submit(request: PendingRequest, action: Action) {
-    if (busy.current || inbox.isError || !cache.getQueryData<PendingRequest[]>(pendingKey)?.includes(request)) return
+    if (busy.current || recordScope() !== scope || inbox.isError || !cache.getQueryData<PendingRequest[]>(pendingKey)?.includes(request)) return
     const id = request.id
     if (request.expiresAt && !(Date.parse(request.expiresAt) > Date.now())) {
-      update(id, 'expired')
+      update(request, 'expired')
       return
     }
     const assign = 'delegateUserId' in action
     busy.current = true
-    update(id, assign ? 'assigning' : 'sending')
-    await cache.cancelQueries({ queryKey: pendingKey })
+    update(request, assign ? 'assigning' : 'sending')
     const params = { path: { requestId: id } }
     try {
+      await cache.cancelQueries({ queryKey: pendingKey })
+      if (recordScope() !== scope) return
       const { response } = assign
         ? await client.POST('/api/web-approvals/{requestId}/delegate', { params, body: action })
         : await client.POST('/api/web-approvals/{requestId}/resolve', { params, body: action.answer })
-      if (response.ok) {
-        update(id, assign ? 'assigned' : 'sent')
+      if (recordScope() !== scope) return
+      if (response.status === (assign ? 204 : 200)) {
+        update(request, assign ? 'assigned' : 'sent')
         void cache.invalidateQueries({ queryKey: ['history'] })
         void cache.invalidateQueries({ queryKey: ['user-summary'] })
       } else if (response.status === 403 || response.status === 401) {
         cache.setQueryData(pendingKey, null)
-        update(id)
+        update(request)
       } else if (response.status === 400 || response.status === 422) {
-        update(id, assign ? 'assignmentFailed' : 'rejected')
+        update(request, assign ? 'assignmentFailed' : 'rejected')
       } else if (response.status === 410) {
-        update(id, 'expired')
+        update(request, 'expired')
       } else {
-        update(id, [404, 409].includes(response.status) ? 'conflict' : 'uncertain')
+        update(request, [404, 409].includes(response.status) ? 'conflict' : 'uncertain')
       }
     } catch {
-      update(id, 'uncertain')
+      update(request, 'uncertain')
     } finally {
       busy.current = false
     }
   }
 
+  if (recordScope() !== scope) return <p role="alert">Your session changed. Sign in again.</p>
   if (inbox.isPending) return <PendingSkeleton />
   if (inbox.data === null) return <PhoneNotice retry={() => void inbox.refetch()} failed={inbox.isError} />
 
   const requests = inbox.data ?? []
-  const visible = requests.filter(request => !['sent', 'conflict', 'expired'].includes(outcomes.get(request.id) ?? ''))
+  const visible = requests.filter(request => !['sent', 'conflict', 'expired'].includes(outcomes.get(request.id)?.state ?? ''))
   const stale = inbox.isError || inbox.isPaused
   return (
     <>
@@ -121,11 +139,12 @@ function BrowserPending() {
           />
         </div>
       )}
-      {[...outcomes].map(([id, state]) => {
+      {[...outcomes].map(([id, outcome]) => {
+        const { state } = outcome
         const current = requests.find(item => item.id === id)
         const unresolved = state === 'uncertain' && !current
         if (state === 'conflict' || unresolved || state === 'expired' || state === 'sent') {
-          return <Result key={id} id={id} state={state} />
+          return <Result key={id} id={id} scope={scope} {...outcome} />
         }
         return null
       })}
@@ -143,13 +162,10 @@ function BrowserPending() {
           </p>
           {visible.map(request => (
             <RequestCard
-              key={JSON.stringify(request)} request={request} state={outcomes.get(request.id)}
+              key={JSON.stringify(request)} request={request} state={outcomes.get(request.id)?.state}
               locked={sending || stale}
               onDecision={action => void submit(request, action)}
-              check={async () => {
-                const result = await inbox.refetch()
-                if (result.isSuccess && result.data?.some(item => item.id === request.id)) update(request.id)
-              }}
+              check={() => checkStatus(request)}
             />
           ))}
         </div>
@@ -174,30 +190,35 @@ function PhoneNotice({ retry, failed }: { retry: () => void; failed: boolean }) 
   )
 }
 
-function Result({ id, state }: { id: string; state: Outcome }) {
+function Result({ id, scope, state, appId, delegatedToMe }: Submission & { id: string; scope: string }) {
   const check = state === 'conflict' || state === 'uncertain'
   const status = useQuery({
-    queryKey: ['question-outcome', id],
+    queryKey: ['question-outcome', scope, appId, id],
     queryFn: async () => {
-      const entry = await api.getHistoryDetail(id)
-      return entry?.requestId === id && ['Resolved', 'Expired', 'Cancelled'].includes(entry.status)
-        ? entry.status : null
+      const { record } = await readRecord(scope, { requestId: id, appId })
+      return ['Resolved', 'Expired', 'Cancelled'].includes(record.status) ? record.status : null
     },
     enabled: check, retry: false, gcTime: 0,
     refetchInterval: query => query.state.data || query.state.dataUpdateCount + query.state.errorUpdateCount >= 4 ? false : poll,
   })
-  const message = state === 'sent' ? 'Answer recorded by your provider. Check with the service for the outcome.'
+  const recorded = state === 'sent' || status.data === 'Resolved'
+  const message = state === 'sent' ? recordedMessage
     : state === 'expired' || status.data === 'Expired' ? 'Time ran out. Ask the service for a new question.'
-    : status.data === 'Resolved' ? 'Already answered. Check the recorded answer in History.'
+    : status.data === 'Resolved' ? 'Already answered. Check with the service for the outcome.'
     : status.data === 'Cancelled' ? 'The question was cancelled.'
     : status.isFetching ? 'Checking the record…'
-    : 'We couldn’t confirm the result. Check History or contact the service before trying again.'
+    : 'We couldn’t confirm the result. Check History or contact the service. Don’t send again.'
   return (
-    <div className={`my-4 space-y-2 ${surface}`} role="status">
-      <p className="font-semibold">{message}</p>
+    <div className={`my-4 space-y-3 ${surface}`}>
+      <p role="status" tabIndex={-1} ref={focusOnMount} className="font-semibold">{message}</p>
+      <p className={muted}>From <bdi>{appId}</bdi> · Provider <bdi>{providerName}</bdi></p>
       <Reference id={id} />
-      <a className={`inline-block py-2 ${link}`} href="/history">View History</a>
-      {check && !status.data && <button type="button" data-testid={`ohpp.pending.check-status.${id}`} className={`ml-3 ${secondary}`} onClick={() => void status.refetch()}>Check status</button>}
+      {recorded && delegatedToMe && <p className={muted}>The record is only available to the owner of this question.</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        {recorded && !delegatedToMe && <ViewAnswer scope={scope} reference={{ requestId: id, appId }} />}
+        {check && !status.data && <button type="button" data-testid={`ohpp.pending.check-status.${id}`} className={secondary} onClick={() => void status.refetch()}>Check status</button>}
+        <a className={`inline-block py-2 ${link}`} href="/history">View History</a>
+      </div>
     </div>
   )
 }
@@ -282,28 +303,30 @@ function RequestCard({ request, state, locked, onDecision, check }: {
                 <QuestionAnswer
                   key={request.masked && (locked || !!state) ? state ?? 'locked' : 'draft'}
                   request={request}
+                  onEdit={() => heading.current?.focus()}
                   onSend={answer => onDecision({ answer })}
                   onClose={() => {
                     setClosed(true)
                     heading.current?.focus()
                   }}
-                />
-              )}
-              {owner && !closed && (
-                <DelegateAssignmentForm
-                  request={request}
-                  onDelegate={onDecision}
-                  isDelegating={state === 'assigning'}
-                  delegateError={state === 'assignmentFailed' ? 'Could not assign this delegate. Check the ID and try again.' : null}
-                />
+                >
+                  {owner && (
+                    <DelegateAssignmentForm
+                      request={request}
+                      onDelegate={onDecision}
+                      isDelegating={state === 'assigning'}
+                      delegateError={state === 'assignmentFailed' ? 'Could not assign this delegate. Check the ID and try again.' : null}
+                    />
+                  )}
+                  {owner && !locked && !uncertain && appId.trim() && category?.trim() && (
+                    <SaveChoiceForm
+                      requestId={id} appId={appId} category={category}
+                      options={request.options?.filter(option => option.key?.trim() && option.label?.trim() && !option.freeText) ?? []}
+                    />
+                  )}
+                </QuestionAnswer>
               )}
             </fieldset>
-            {owner && !closed && !locked && !uncertain && appId.trim() && category?.trim() && (
-              <SaveChoiceForm
-                requestId={id} appId={appId} category={category}
-                options={request.options?.filter(option => option.key?.trim() && option.label?.trim() && !option.freeText) ?? []}
-              />
-            )}
           </>
         )}
       </>}

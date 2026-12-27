@@ -1,5 +1,7 @@
 FROM node:20-alpine AS build
 WORKDIR /app
+ARG VITE_PROVIDER_NAME=""
+ENV VITE_PROVIDER_NAME=$VITE_PROVIDER_NAME
 ARG VITE_ENABLE_PROTOCOL_LAB=false
 ENV VITE_ENABLE_PROTOCOL_LAB=$VITE_ENABLE_PROTOCOL_LAB
 # Browser telemetry endpoint (U7.1). Baked at build time by Vite; the browser

@@ -21,6 +21,8 @@ make workspace DEST=../ohpp-build
 dotnet build ../ohpp-build/platform/resolver/src/OHPP.Presentation.Api/OHPP.Presentation.Api.csproj -c Release
 ```
 
+When building Portal, set the optional `VITE_PROVIDER_NAME` environment variable or Docker build argument to the operator’s public name. Answer reviews and records show the Portal host when this is unset. The requester’s domain is shown separately.
+
 ## What gets built
 
 [The workspace tool](tools/workspace.py) copies current tracked Resolver and lab production sources, shared build settings and the pinned .NET SDK sources into the layout expected by project references. Stage new files before assembling. Deleted and untracked files stay out. Use a fresh destination after edits. If a fetch fails, the partial directory remains. Retry with a new destination and use that same path for the build. Build the API project directly because the solution includes test projects.

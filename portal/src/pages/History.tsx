@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api, type HistoryEntry } from '../api/client'
+import { api } from '../api/client'
+import { receipt, type Receipt, RecordedAnswer, recordScope, ViewAnswer } from '../components/AnswerRecord'
 import { ErrorState } from '../components/ErrorState'
 import { ListSkeleton } from '../components/Skeleton'
 import { field, link, muted, Reference, secondary, surface, timestamp } from '../components/QuestionDetails'
@@ -8,32 +9,17 @@ import { EmptyState } from '../components/EmptyState'
 
 const PAGE_SIZE = 20
 
-type Receipt = HistoryEntry & { masked?: boolean; requiresDevice?: boolean }
-
-// Only the provider can decide what may appear in a receipt. Never reconstruct
-// an answer from the decision or attestation, even for older records.
-function receipt(entry: Receipt): Receipt {
-  const { id, requestId, appId, appName, actionSummary, type, category, status, resolutionMethod, createdAt, resolvedAt } = entry
-  const restricted = entry.masked || entry.requiresDevice
-  const choice = ['select', 'multiselect'].includes(type?.toLowerCase())
-  return {
-    id, requestId, appId, appName, type, status, resolutionMethod, createdAt, resolvedAt,
-    actionSummary: restricted ? 'Private question' : actionSummary,
-    category: restricted ? null : category,
-    answerSummary: choice && !restricted && status === 'Resolved' && typeof entry.answerSummary === 'string'
-      ? entry.answerSummary.trim() : undefined,
-  }
-}
-
 export function History() {
+  const [scope] = useState(recordScope)
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['history', page],
+    queryKey: ['history', scope, page],
     queryFn: async () => {
       const result = await api.getHistory(page, PAGE_SIZE)
+      if (recordScope() !== scope) throw new Error('Session changed')
       return { totalCount: result.totalCount, items: result.items.map(receipt) }
     },
     staleTime: 0,
@@ -66,7 +52,7 @@ export function History() {
   }, [data?.items, search, statusFilter])
 
   if (isLoading) return <ListSkeleton count={4} />
-  if (error) return <ErrorState message="Failed to load history." onRetry={() => refetch()} />
+  if (error || recordScope() !== scope) return <ErrorState message="Failed to load history." onRetry={() => refetch()} />
 
   const totalPages = Math.ceil((data?.totalCount ?? 0) / PAGE_SIZE)
   const hasFilters = search.trim() !== '' || statusFilter !== 'all'
@@ -134,7 +120,7 @@ export function History() {
 
       <div className="space-y-4">
         {filteredItems.map((entry) => (
-          <HistoryCard key={entry.id} entry={entry} />
+          <HistoryCard key={entry.requestId} scope={scope} entry={entry} />
         ))}
       </div>
 
@@ -166,17 +152,7 @@ export function History() {
   )
 }
 
-const methodLabels = new Map([
-  ['AutoApproved', 'Automatic rule'],
-  ['Delegated', 'Delegated'],
-  ['WebApproval', 'Direct (browser)'],
-  ['Device', 'Direct (device)'],
-])
-
-function HistoryCard({ entry }: { entry: Receipt }) {
-  const method = entry.status === 'Resolved' && entry.resolutionMethod
-    ? methodLabels.get(entry.resolutionMethod)
-    : undefined
+function HistoryCard({ entry, scope }: { entry: Receipt; scope: string }) {
   const statusColor = {
     Resolved: 'bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-200',
     Pending: 'bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-200',
@@ -191,18 +167,10 @@ function HistoryCard({ entry }: { entry: Receipt }) {
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColor}`}>{entry.status}</span>
       </div>
       <h2 id={`receipt-${entry.id}`} className="mt-2 text-lg font-semibold"><bdi>{entry.actionSummary}</bdi></h2>
-      {entry.status === 'Resolved' && (
-        <div className="my-4 rounded-xl bg-blue-50 p-4 dark:bg-blue-950/60">
-          <p className="text-sm font-semibold text-blue-800 dark:text-blue-200">Recorded answer</p>
-          {entry.answerSummary
-            ? <p data-testid={`ohpp.history.answer.${entry.requestId}`} className="mt-1 whitespace-pre-wrap text-xl font-bold" dir="auto">{entry.answerSummary}</p>
-            : <p className={muted}>Answer details unavailable here.</p>}
-          <div className={`mt-2 flex flex-wrap gap-x-3 ${muted}`}>
-            {method && <span data-testid={`ohpp.history.method.${entry.requestId}`}>{method}</span>}
-            {entry.resolvedAt && <time dateTime={entry.resolvedAt}>{timestamp(entry.resolvedAt)}</time>}
-          </div>
-        </div>
-      )}
+      {entry.status === 'Resolved' && <>
+        <RecordedAnswer entry={entry} />
+        <ViewAnswer scope={scope} reference={entry} />
+      </>}
       <div className="mt-3 space-y-1">
         <p className={muted}>Asked {timestamp(entry.createdAt)}</p>
         <Reference id={entry.requestId} />
