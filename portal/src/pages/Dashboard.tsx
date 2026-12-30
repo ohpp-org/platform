@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { api } from '../api/client'
@@ -18,7 +19,7 @@ export function Dashboard() {
     enabled: !!summary,
   })
 
-  if (error) return <ErrorState message="Failed to load dashboard." onRetry={() => refetch()} />
+  if (error) return <ErrorState message={branded ? 'We couldn’t load your home page.' : 'Failed to load dashboard.'} onRetry={() => refetch()} />
   if (!summary) return <DashboardSkeleton />
 
   const { pendingCount, activeApps, activeDevices } = summary
@@ -35,7 +36,7 @@ export function Dashboard() {
     <div className="space-y-6">
       <div className="stage">
         <section className="flex min-w-0 flex-col items-start justify-center gap-5">
-          <p className="eyebrow" data-testid="ohpp.dashboard.welcome"><bdi>{providerName}</bdi></p>
+          {!branded && <p className="eyebrow" data-testid="ohpp.dashboard.welcome"><bdi>{providerName}</bdi></p>}
           <h1 className="page-title" data-testid="ohpp.dashboard.heading">
             {firstSteps ? <>Connect <em>your first service.</em></> : pendingCount ? <>{count} <em>waiting</em></> : <>No questions <em>waiting.</em></>}
           </h1>
@@ -45,12 +46,16 @@ export function Dashboard() {
             <p role="status">Checking devices…</p>
           ) : keyed ? (
             <p className="notice" data-testid="ohpp.dashboard.handoff">
-              Open the app on your enrolled device to answer. You can manage your account here, but you can’t reply or assign questions in this browser while a device key is active.
+              {branded
+                ? 'Open Saysoh on your registered device to answer. While a device key is active, you can manage this account on the web, but you can’t answer or assign questions in any browser.'
+                : 'Open the app on your enrolled device to answer. You can manage your account here, but you can’t reply or assign questions in this browser while a device key is active.'}
             </p>
-          ) : (
-            <p className="muted max-w-md">{firstSteps
-              ? 'Get an invitation from a service you use. You can answer eligible questions in this browser without adding a device.'
-              : 'You can answer eligible questions here. Questions that require an enrolled device stay restricted.'}</p>
+          ) : firstSteps ? (
+            <p className="muted max-w-md">{branded
+              ? 'Start with an invitation link from a service you use. You can answer here unless the question needs a registered device.'
+              : 'Get an invitation from a service you use. You can answer eligible questions in this browser without adding a device.'}</p>
+          ) : !branded && (
+            <p className="muted max-w-md">You can answer eligible questions here. Questions that require an enrolled device stay restricted.</p>
           )}
           <div className="actions">
             {firstSteps && <Link className="primary" data-testid="ohpp.dashboard.start" to="/register-app">Connect a service</Link>}
@@ -61,13 +66,17 @@ export function Dashboard() {
           </div>
         </section>
         <section className="bubble">
-          <h2 className="text-xl font-bold">{firstSteps ? 'How it works' : 'Your next steps'}</h2>
+          {(firstSteps || !branded) && <h2 className="text-xl font-bold">{firstSteps ? 'How it works' : 'Your next steps'}</h2>}
           {firstSteps ? (
             <ol className="mt-5 space-y-5">
               {[
                 ['Check the invitation', 'Paste the link and check the domain before you share your account ID.'],
-                ['Choose how to answer', 'Read the question and options. Decide whether to reply or leave it for later.'],
-                ['Find the record', 'Open History to review your reply. Check the outcome with the service.'],
+                ['Choose how to answer', branded
+                  ? 'Check who’s asking and review your answer before you send it.'
+                  : 'Read the question and options. Decide whether to reply or leave it for later.'],
+                ['Find the record', branded
+                  ? 'History shows how a question was answered. Check with the service to see what happened next.'
+                  : 'Open History to review your reply. Check the outcome with the service.'],
               ].map(([title, detail], index) => (
                 <li key={title} className="flex gap-4">
                   <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-white font-bold text-brand-primary">{index + 1}</span>

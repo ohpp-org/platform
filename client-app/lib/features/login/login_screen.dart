@@ -58,7 +58,9 @@ class LoginNotifier extends StateNotifier<LoginState> {
       if (mounted) {
         state = const LoginState(
           error:
-              'Could not reach your provider. Check your connection and try again.',
+              hosted
+                  ? 'Can’t reach Saysoh. Check your connection and try again.'
+                  : 'Could not reach your provider. Check your connection and try again.',
         );
       }
       return false;
@@ -129,7 +131,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Couldn’t request the email. Try later or contact your provider.',
+            hosted
+                ? 'Couldn’t request the email. Try again later.'
+                : 'Couldn’t request the email. Try later or contact your provider.',
           ),
         ),
       );
@@ -186,6 +190,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final operator = Operator.of(context);
     final busy = state.isLoading || (_checking && (_create || _recover));
     final theme = Theme.of(context);
+    final webButton =
+        operator == null
+            ? null
+            : TextButton(
+              key: const Key('provider-web'),
+              onPressed:
+                  busy ? null : () => openProviderWeb(context, operator.origin),
+              child: const Text(
+                hosted ? 'Open Saysoh on the web' : 'Open web app',
+              ),
+            );
     return Scaffold(
       appBar: AppBar(
         title: const Brand(),
@@ -226,24 +241,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ? 'Reset your password'
                               : _create
                               ? 'Create your account'
+                              : hosted
+                              ? 'Sign in to Saysoh'
                               : 'Welcome back',
                           style: theme.textTheme.headlineMedium,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        'Provider · ${providerLabel(context)}',
-                        style: theme.textTheme.bodyLarge,
-                      ),
+                      if (!hosted)
+                        Text(
+                          'Provider · ${providerLabel(context)}',
+                          style: theme.textTheme.bodyLarge,
+                        ),
                       if (ref.read(loginProvider.notifier).unbound)
                         const Text(
-                          'This phone has an older link with no verified provider address. To keep using that link, contact your original provider before adding a new one.',
+                          hosted
+                              ? 'We can’t verify where this phone was linked before. To keep that link, check with whoever set it up before adding this phone.'
+                              : 'This phone has an older link with no verified provider address. To keep using that link, contact your original provider before adding a new one.',
                         ),
                       if (ref.read(loginProvider.notifier).localOnly)
                         const Text(
-                          'Signed out on this phone. Your provider couldn’t confirm ending the session. Check active sessions with your provider.',
+                          hosted
+                              ? 'You’re signed out on this phone. We couldn’t confirm your Saysoh session ended.'
+                              : 'Signed out on this phone. Your provider couldn’t confirm ending the session. Check active sessions with your provider.',
                         ),
-                      if (operator != null)
+                      if (!hosted && operator != null)
                         Wrap(
                           children: [
                             TextButton(
@@ -251,24 +273,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               onPressed: busy ? null : () => _pick(operator),
                               child: const Text('Change provider'),
                             ),
-                            TextButton(
-                              key: const Key('provider-web'),
-                              onPressed:
-                                  busy
-                                      ? null
-                                      : () => openProviderWeb(
-                                        context,
-                                        operator.origin,
-                                      ),
-                              child: const Text('Open web app'),
-                            ),
+                            if (webButton != null) webButton,
                           ],
                         ),
                       const SizedBox(height: 20),
                       if (_sent)
                         const SurfaceCard(
                           child: Text(
-                            'Check your email. If eligible, you’ll get a short-lived link to set your password. Then return here to sign in. If it doesn’t arrive, try Forgot password or contact your provider.',
+                            hosted
+                                ? 'Check your email. If a link arrives, use it soon to set your password. Then come back to sign in. No email? Go back to sign in and choose Forgot password.'
+                                : 'Check your email. If eligible, you’ll get a short-lived link to set your password. Then return here to sign in. If it doesn’t arrive, try Forgot password or contact your provider.',
                           ),
                         )
                       else if (_create && _checking)
@@ -279,7 +293,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               () => setState(() {
                                 _options();
                               }),
-                          child: const Text('Retry provider check'),
+                          child: const Text(
+                            hosted
+                                ? 'Retry account setup'
+                                : 'Retry provider check',
+                          ),
                         )
                       else
                         SurfaceCard(
@@ -311,7 +329,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const SizedBox(height: 16),
                               if (_mail)
                                 const Text(
-                                  'Your provider will email a link so you can set your password.',
+                                  hosted
+                                      ? 'Use an email address you can open to set your password.'
+                                      : 'Your provider will email a link so you can set your password.',
                                 )
                               else
                                 TextFormField(
@@ -393,7 +413,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                               const CircularProgressIndicator(
                                                 strokeWidth: 2,
                                                 semanticsLabel:
-                                                    'Contacting provider',
+                                                    hosted
+                                                        ? 'Contacting Saysoh'
+                                                        : 'Contacting provider',
                                               ),
                                         )
                                         : Text(
@@ -436,6 +458,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             _recover ? 'Back to sign in' : 'Forgot password?',
                           ),
                         ),
+                      if (hosted && webButton != null) webButton,
                       const AboutProvider(showAddress: false),
                       if (!_create)
                         const ExpansionTile(
@@ -444,7 +467,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             Padding(
                               padding: EdgeInsets.all(16),
                               child: Text(
-                                'Check the provider address above. For a forgotten password or lost phone, contact your provider through its usual support channel. Never share your password.',
+                                hosted
+                                    ? 'Lost your phone? Open Devices in Saysoh on the web to remove it. Never share your password.'
+                                    : 'Check the provider address above. For a forgotten password or lost phone, contact your provider through its usual support channel. Never share your password.',
                               ),
                             ),
                           ],

@@ -1,3 +1,4 @@
+import { branded } from './provider'
 import { useLayoutEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import {
@@ -191,7 +192,7 @@ export const router = createRouter({
   defaultErrorComponent: () => (
     <PublicPage>
       <section className="reading">
-        <p className="eyebrow">Something went wrong</p>
+        {!branded && <p className="eyebrow">Something went wrong</p>}
         <h1 className="page-title" role="alert">We couldn’t open this page.</h1>
         <a className="primary" href="/">Back to home</a>
       </section>
@@ -200,7 +201,7 @@ export const router = createRouter({
   defaultNotFoundComponent: () => (
     <PublicPage>
       <div className="reading" data-testid="ohpp.notfound">
-        <p className="eyebrow">404</p>
+        {!branded && <p className="eyebrow">404</p>}
         <h1 className="page-title">Page not found</h1>
         <p className="text-gray-600 dark:text-slate-400 text-sm">
           Check the address or start again from your home page.

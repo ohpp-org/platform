@@ -100,6 +100,8 @@ class _QrScannerScreenState extends State<QrScannerScreen>
     final hint =
         error == ChallengeError.expired
             ? 'This code expired. Ask the service for a new one.'
+            : hosted
+            ? 'Scan one invitation QR code at a time.'
             : 'Scan one OHPP invitation from your service.';
     if (_hint != hint) setState(() => _hint = hint);
   }

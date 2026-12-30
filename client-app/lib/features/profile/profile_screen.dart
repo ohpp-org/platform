@@ -52,7 +52,7 @@ class ProfileScreen extends StatelessWidget {
                     const SizedBox(height: 20),
                     if (email != null && email.isNotEmpty)
                       Text(email, style: theme.textTheme.titleLarge),
-                    if (origin != null && origin.isNotEmpty) ...[
+                    if (!hosted && origin != null && origin.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text('Provider', style: theme.textTheme.labelLarge),
                       Text(origin),
@@ -72,7 +72,11 @@ class ProfileScreen extends StatelessWidget {
                 const Text('Could not load devices. Check your connection.'),
                 OutlinedButton(onPressed: onRetry, child: const Text('Retry')),
               ] else if (devices.isEmpty)
-                const Text('Your provider returned no devices.')
+                const Text(
+                  hosted
+                      ? 'No devices listed'
+                      : 'Your provider returned no devices.',
+                )
               else
                 for (final device in devices) _DeviceCard(device: device),
               const SizedBox(height: 12),
@@ -88,7 +92,9 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Signing out leaves this device linked. Web replies and assignments stay off while a phone with a signing key is linked.',
+                  hosted
+                      ? 'Signing out leaves this device linked. While a phone with a signing key is linked, you can’t answer or assign questions on the web.'
+                      : 'Signing out leaves this device linked. Web replies and assignments stay off while a phone with a signing key is linked.',
                 ),
               ],
             ],

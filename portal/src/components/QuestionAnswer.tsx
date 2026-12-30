@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { type ReactNode, useState } from 'react'
 import type { components } from '../api/schema'
 import { field, focusOnMount, muted, primary, providerName, secondary, timestamp } from './QuestionDetails'
@@ -62,7 +63,7 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
   const unsupported = (request.delegatedToMe && type !== 'select')
     || (masked && type !== 'text' && type !== 'number')
     || (choice ? !options.length || new Set(options.map(option => option.key)).size !== options.length : !label)
-  const close = <button type="button" className={secondary} data-testid="ohpp.pending.close" onClick={onClose}>Close without answering</button>
+  const close = <button type="button" className={secondary} data-testid="ohpp.pending.close" onClick={onClose}>{branded ? 'Discard draft' : 'Close without answering'}</button>
 
   const acknowledge = type === 'signature' && !request.delegatedToMe && !masked
   if (unsupported && !acknowledge) {
@@ -95,11 +96,15 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
         <div className="panel space-y-4">
           <h3 tabIndex={-1} ref={focusOnMount} className="eyebrow">Review your answer</h3>
           {acknowledge ? acknowledgement : masked
-            ? <p>Answer hidden. Your provider and the service can read it.</p>
+            ? <p>
+              {branded
+                ? 'Answer hidden here. Saysoh and the service can read it.'
+                : 'Answer hidden. Your provider and the service can read it.'}
+            </p>
             : <p dir="auto" className="whitespace-pre-wrap text-3xl font-bold tracking-tight">{summary}</p>}
           <dl className="facts">
             <div><dt>Send to</dt><dd><bdi>{appId}</bdi></dd></div>
-            <div><dt>Via your provider</dt><dd><bdi>{providerName}</bdi></dd></div>
+            <div><dt>{branded ? 'Through' : 'Via your provider'}</dt><dd><bdi>{providerName}</bdi></dd></div>
           </dl>
         </div>
         <p className="muted">The service receives your answer and how it was given. Only the service can confirm what happens next.</p>
@@ -166,12 +171,16 @@ export function QuestionAnswer({ request, children, onEdit, onSend, onClose }: {
               aria-invalid={!!value && !valid}
             />
           </label>
-          {masked && <p className={muted}>Hidden on screen. Your provider and the service can read the answer. Never enter a password or sign-in code.</p>}
+          {masked && <p className={muted}>
+            {branded
+              ? 'Saysoh and the service can read this answer even though it’s hidden here. Never enter a password or sign-in code.'
+              : 'Hidden on screen. Your provider and the service can read the answer. Never enter a password or sign-in code.'}
+          </p>}
           {instant && <p className={muted}>You’ll send {timestamp(instant.getTime())}.</p>}
           {value && !valid && <p role="alert">Enter a valid {type === 'datetime' ? 'local date and time' : 'answer'}.</p>}
         </div>
       )}
-      <p className={muted}>Review your answer before sending.</p>
+      {!branded && <p className={muted}>Review your answer before sending.</p>}
       <div className="grid gap-2">
         <button
           type="button" className={primary} disabled={choice ? !selected.length : !acknowledge && !valid}

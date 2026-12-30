@@ -1,6 +1,9 @@
 // Vite substitutes these values into browser JavaScript. Only operator
 // presentation settings belong in a public build.
 export function assertRelease(env: Record<string, unknown>) {
+  if (env.VITE_PORTAL_BRAND === 'saysoh' && env.VITE_PROVIDER_NAME && env.VITE_PROVIDER_NAME !== 'Saysoh') {
+    throw new Error('The Saysoh edition uses Saysoh as its provider')
+  }
   for (const [name, value] of Object.entries(env)) {
     if (!name.startsWith('VITE_') || !value) continue
     if (['VITE_PROVIDER_NAME', 'VITE_PORTAL_BRAND', 'VITE_OTEL_SERVICE_NAME'].includes(name)) continue

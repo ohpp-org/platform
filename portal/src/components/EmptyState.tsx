@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 interface EmptyStateProps {
   icon: 'devices' | 'apps' | 'history' | 'pending'
   title: string
-  description: string
+  description?: string
   actionLabel?: string
   actionTo?: string
   onAction?: () => void
@@ -16,7 +16,7 @@ export function EmptyState({ icon, title, description, actionLabel, actionTo, on
         {icons[icon]}
       </div>
       <h3 className="text-lg font-medium text-slate-800 dark:text-slate-100 mb-1">{title}</h3>
-      <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs">{description}</p>
+      {description && <p className="text-sm text-slate-500 dark:text-slate-400 max-w-xs">{description}</p>}
       {actionLabel && actionTo && (
         <Link
           to={actionTo}

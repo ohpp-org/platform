@@ -91,22 +91,28 @@ Future<void> main() async {
 
   // No ordinary auth router, SSE, telemetry, or baseline signer is
   // initialized in the isolated review build. Native must admit it.
-  if (kDebugMode && const bool.fromEnvironment('OHPP_STRICT_REVIEW')) {
+  const strict = bool.fromEnvironment('OHPP_STRICT_REVIEW');
+  if (!hosted && kDebugMode && strict) {
     runApp(const ProviderScope(child: MaterialApp(home: PendingScreen())));
     return;
   }
 
   final invitations = InvitationRoutes();
-  final initial = providerAddress(
+  const legacy = String.fromEnvironment('LEGACY_PROVIDER_ORIGIN');
+  const name = String.fromEnvironment('PROVIDER_NAME');
+  final initial = configuredProvider(
     providerUrl,
+    saysoh: hosted,
+    name: name.isEmpty ? null : name,
+    legacy: legacy.isEmpty ? null : legacy,
     debug: kDebugMode,
-    configured: true,
   );
   if (initial == null ||
+      (hosted && strict) ||
       (!kDebugMode &&
           (_devRootCaPem.isNotEmpty ||
               _resolverCertPin.isNotEmpty ||
-              const bool.fromEnvironment('OHPP_STRICT_REVIEW') ||
+              strict ||
               const String.fromEnvironment('OHPP_ANTI_AGENT_MODE') ==
                   'test'))) {
     runApp(
@@ -115,7 +121,9 @@ Future<void> main() async {
           body: SafeArea(
             child: Center(
               child: Text(
-                'Provider configuration unavailable. Contact your operator.',
+                hosted
+                    ? 'Saysoh can’t start because its settings are missing or invalid.'
+                    : 'Provider configuration unavailable. Contact your operator.',
               ),
             ),
           ),
@@ -154,10 +162,10 @@ Future<void> main() async {
   // Secure storage for auth tokens
   const storage = FlutterSecureStorage();
 
-  const legacy = String.fromEnvironment('LEGACY_PROVIDER_ORIGIN');
   final choice = ProviderChoice(
     storage,
     initial,
+    fixed: hosted,
     legacyOrigin: providerAddress(legacy, debug: kDebugMode),
   );
   try {
@@ -165,7 +173,7 @@ Future<void> main() async {
     if (providerAddress(
           selected,
           debug: kDebugMode,
-          configured: selected == initial,
+          configured: !hosted && selected == initial,
         ) !=
         selected) {
       throw const FormatException();
@@ -186,7 +194,9 @@ Future<void> main() async {
           body: SafeArea(
             child: Center(
               child: Text(
-                'Couldn’t read this phone’s provider. Unlock your phone and reopen the app.',
+                hosted
+                    ? 'Saysoh couldn’t load its settings. Unlock your phone and reopen the app.'
+                    : 'Couldn’t read this phone’s provider. Unlock your phone and reopen the app.',
               ),
             ),
           ),
@@ -311,7 +321,7 @@ void _start(
   bool logoutLocalOnly = false;
 
   void restart(String address) {
-    if (!active) return;
+    if (!active || (hosted && address != choice.initial)) return;
     active = false;
     transport.close(force: true);
     dio.close(force: true);

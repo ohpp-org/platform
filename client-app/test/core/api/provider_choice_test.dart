@@ -7,6 +7,55 @@ import '../../support/in_memory_secure_storage.dart';
 void main() {
   const a = 'https://north.example.org';
   const b = 'https://north.example.org:7443';
+  test('fixed app ignores stale selection and isolates earlier work', () async {
+    final store = inMemorySecureStorage();
+    await store.write(key: 'provider-origin', value: b);
+    await store.write(key: 'provider-upgrade-source', value: b);
+    await store.write(key: 'ohpp_install_id', value: 'old');
+    final previous = AnswerJournal(store, b, '1');
+    await previous.mark('previous', 'example.org');
+    final active = AnswerJournal(store, a, '1');
+    await active.mark('current', 'other.org');
+    final before = await store.readAll();
+    final choice = ProviderChoice(store, a, fixed: true);
+    expect(await choice.current(), a);
+    expect(await choice.mayCheckLegacy(b, accountScope(b, '1')), isFalse);
+    expect(await choice.mayCheckLegacy(a, accountScope(a, '1')), isFalse);
+    expect(await store.readAll(), before);
+    expect(await previous.read(), {'previous': 'example.org'});
+    expect(await active.read(), {'current': 'other.org'});
+  });
+
+  test('fixed app refuses a direct switch even without pending work', () async {
+    final store = inMemorySecureStorage();
+    final choice = ProviderChoice(store, a, fixed: true);
+    expect(await choice.select(b), isFalse);
+    expect(await choice.current(), a);
+  });
+
+  test('a fixed upgrade needs explicit same-origin legacy authority', () async {
+    final store = inMemorySecureStorage();
+    await store.write(key: 'provider-origin', value: b);
+    await store.write(key: 'ohpp_install_id', value: 'old');
+    final choice = ProviderChoice(store, a, legacyOrigin: a, fixed: true);
+    expect(await choice.current(), a);
+    expect(await choice.mayCheckLegacy(a, accountScope(a, '1')), isTrue);
+    expect(await choice.mayCheckLegacy(b, accountScope(b, '1')), isFalse);
+    final unpinned = ProviderChoice(store, a, fixed: true);
+    expect(await unpinned.mayCheckLegacy(a, accountScope(a, '1')), isFalse);
+  });
+
+  test('only the configurable debug client admits a local HTTP default', () {
+    const local = 'http://localhost:5050';
+    expect(configuredProvider(local, saysoh: true, debug: true), isNull);
+    expect(configuredProvider(local, saysoh: false, debug: true), local);
+    expect(configuredProvider(a, saysoh: true, legacy: b), isNull);
+    expect(configuredProvider(a, saysoh: true), a);
+    expect(configuredProvider(' $a', saysoh: true), isNull);
+    expect(configuredProvider('$a ', saysoh: true), isNull);
+    expect(configuredProvider(a, saysoh: true, legacy: ' $a'), isNull);
+  });
+
   test(
     'only an explicit HTTPS authority, never a URL supplied by a service',
     () {

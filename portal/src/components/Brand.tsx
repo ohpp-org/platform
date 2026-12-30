@@ -3,10 +3,9 @@ import * as Dialog from '@radix-ui/react-dialog'
 import light from '../assets/saysoh.svg'
 import dark from '../assets/saysoh-dark.svg'
 import invitation from '../assets/invitation.svg'
-import { providerName } from './QuestionDetails'
+import { branded, providerName } from '../provider'
 import { ThemeToggle } from './ThemeToggle'
 
-const branded = import.meta.env.VITE_PORTAL_BRAND === 'saysoh'
 export const product = branded ? 'Saysoh' : 'Portal'
 
 export function Logo() {
@@ -45,7 +44,7 @@ export function PublicPage({ children }: { children: ReactNode }) {
 export function Footer() {
   return (
     <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-300 py-3 text-sm dark:border-slate-700">
-      <p className="muted">Provider · <Provider /></p>
+      {!branded && <p className="muted">Provider · <Provider /></p>}
       <Dialog.Root>
         <Dialog.Trigger className="text-link min-h-11" data-testid="ohpp.about.open">About {product}</Dialog.Trigger>
         <Dialog.Portal>
@@ -57,11 +56,26 @@ export function Footer() {
             </div>
             <Dialog.Title className="text-2xl">About {product}</Dialog.Title>
             <Dialog.Description className="muted">
-              Use {product} to answer questions from services you choose. Your provider records each reply. The service decides what happens next.
+              {branded
+                ? 'Saysoh records the reply. The service that asked decides what happens next.'
+                : <>Use {product} to answer questions from services you choose. Your provider records each reply. The service decides what happens next.</>}
             </Dialog.Description>
-            <p className="notice">Your provider is <strong><Provider /></strong>.</p>
-            <p>The Open Human Participation Protocol (OHPP) lets services ask questions across providers. You can choose another compatible provider and link your services there.</p>
-            <p className="muted text-sm">OHPP is the open standard. It doesn’t operate this app or certify your provider.</p>
+            {branded ? (
+              <>
+                <p className="notice">This site · <strong><bdi>{window.location.host}</bdi></strong></p>
+                <p>Saysoh uses the Open Human Participation Protocol (OHPP) so different services can ask you questions in one app. This app connects only to Saysoh.</p>
+              </>
+            ) : (
+              <>
+                <p className="notice">Your provider is <strong><Provider /></strong>.</p>
+                <p>The Open Human Participation Protocol (OHPP) lets services ask questions across providers. You can choose another compatible provider and link your services there.</p>
+              </>
+            )}
+            <p className="muted text-sm">
+              {branded
+                ? 'Anyone can build with OHPP. It doesn’t run or certify Saysoh.'
+                : 'OHPP is the open standard. It doesn’t operate this app or certify your provider.'}
+            </p>
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>

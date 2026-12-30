@@ -1,3 +1,5 @@
+import 'package:ohpp_client/core/edition.dart';
+
 /// Presentation of an identity-scoped history item. Only the provider can
 /// decide which answers may be shown. Never reconstruct one from evidence.
 class Receipt {
@@ -72,10 +74,17 @@ class Receipt {
       !answered
           ? null
           : switch (field('resolutionMethod')) {
-            'Device' => 'Direct from device',
-            'WebApproval' => 'Direct from browser',
-            'Delegated' => 'Delegated',
-            _ => automatic ? 'Automatic rule' : 'Method unavailable',
+            'Device' =>
+              hosted ? 'Direct reply on a device' : 'Direct from device',
+            'WebApproval' =>
+              hosted ? 'Direct reply in a browser' : 'Direct from browser',
+            'Delegated' => hosted ? 'Answered by a delegate' : 'Delegated',
+            _ =>
+              automatic
+                  ? hosted
+                      ? 'Automatic reply'
+                      : 'Automatic rule'
+                  : 'Method unavailable',
           };
 
   String? get created => _date(field('createdAt') ?? field('timestamp'));

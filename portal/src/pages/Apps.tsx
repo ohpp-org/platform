@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -34,7 +35,7 @@ export function Apps() {
 
   return (
     <div className="reading">
-      <p className="eyebrow">Who can ask</p>
+      {!branded && <p className="eyebrow">Who can ask</p>}
       <h1 className="page-title" data-testid="ohpp.apps.heading">Connected services</h1>
       {checkConnection && <section role="status" className="notice space-y-2" data-testid="ohpp.apps.reconcile">
         <h2 className="text-xl">Check your connection</h2>
@@ -42,9 +43,17 @@ export function Apps() {
         <p>Check with the service before trying again. If you still need to connect, get a fresh invitation.</p>
         <button type="button" className="text-link" onClick={() => void refetch()}>Refresh services</button>
       </section>}
-      <p className="muted">Choose who can send you questions. Check the domain as well as the service name.</p>
+      <p className="muted">
+        {branded
+          ? 'Check each service’s name and web address.'
+          : 'Choose who can send you questions. Check the domain as well as the service name.'}
+      </p>
       <Link className="primary" to="/register-app" data-testid="ohpp.apps.connect">Connect a service</Link>
-      {disconnect.isError && <p role="alert" className="problem">We couldn’t confirm the disconnection. Refresh this page before trying again.</p>}
+      {disconnect.isError && <p role="alert" className="problem">
+        {branded
+          ? 'We couldn’t confirm the disconnection. Reopen Connected services and check the list before trying again.'
+          : 'We couldn’t confirm the disconnection. Refresh this page before trying again.'}
+      </p>}
       {disconnect.isSuccess && <p role="status" className="notice">{disconnect.variables.appId} disconnected.</p>}
       {!services.length && <section className="panel">
         <h2 className="text-lg font-semibold">No services connected</h2>
@@ -65,7 +74,9 @@ export function Apps() {
       ))}
       <ConfirmDialog open={!!target} onOpenChange={open => { if (!open) setTarget(null) }}
         title={`Disconnect ${target?.appId}?`}
-        description="This cancels outstanding questions from this connection and stops new ones. Previous records and information already shared with the service remain. Review any saved choices before reconnecting."
+        description={branded
+          ? 'Disconnecting cancels waiting questions and stops new ones from this connection. Past records and anything already shared remain. Check Saved choices before reconnecting.'
+          : 'This cancels outstanding questions from this connection and stops new ones. Previous records and information already shared with the service remain. Review any saved choices before reconnecting.'}
         confirmLabel="Disconnect" variant="danger" onConfirm={() => { if (target) disconnect.mutate(target) }} />
     </div>
   )

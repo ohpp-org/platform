@@ -1,17 +1,22 @@
+import { branded } from '../provider'
 import { useDarkMode } from '../hooks/useDarkMode'
+
+const labels = { light: 'Light', dark: 'Dark', system: 'Auto' }
 
 export function ThemeToggle() {
   const { theme, setTheme } = useDarkMode()
 
   const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
-  const label = theme === 'light' ? 'Light' : theme === 'dark' ? 'Dark' : 'Auto'
+  const label = labels[theme]
 
   return (
     <button
       data-testid="ohpp.themetoggle.cycle"
       onClick={() => setTheme(next)}
       className="nav-item"
-      aria-label={`Theme: ${label}. Click to switch.`}
+      aria-label={branded
+        ? `Current theme is ${label}. Switch to ${labels[next]}.`
+        : `Theme: ${label}. Click to switch.`}
       title={`Theme: ${label}`}
     >
       {theme === 'light' && (

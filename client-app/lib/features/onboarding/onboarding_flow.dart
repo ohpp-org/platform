@@ -17,8 +17,12 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
   static const _pages = [
     (
       'welcome',
-      'Questions from services you connect.',
-      'Choose how to answer. See what you decided later in History.',
+      hosted
+          ? 'Your say on the new internet.'
+          : 'Questions from services you connect.',
+      hosted
+          ? 'A shop can ask, “Which day works for delivery?” Answer here in Saysoh, even when AI does the shopping.'
+          : 'Choose how to answer. See what you decided later in History.',
       null,
       null,
       null,
@@ -26,15 +30,21 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     (
       'how-it-works',
       'You choose who can ask.',
-      'Check the service address before you connect. Review the question and its deadline before you reply.',
+      hosted
+          ? 'Connect only to services you recognise. Check who’s asking and how long you have to answer.'
+          : 'Check the service address before you connect. Review the question and its deadline before you reply.',
       Icons.tune,
       'Your choice',
-      'Answer yourself, or use rules or delegation where available.',
+      hosted
+          ? 'Answer yourself. When allowed, you can set a rule to answer for you or ask someone else to decide.'
+          : 'Answer yourself, or use rules or delegation where available.',
     ),
     (
       'security',
       'Know what you share.',
-      'Your provider handles your questions. The service receives your answer and how it was made.',
+      hosted
+          ? 'Saysoh records your answer. The service can see the answer and how it was given.'
+          : 'Your provider handles your questions. The service receives your answer and how it was made.',
       Icons.privacy_tip_outlined,
       'Signed answers',
       'A signature lets the service check the record. It cannot prove who was present.',
@@ -42,7 +52,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     (
       'get-started',
       'Start with your account.',
-      'Sign in with your provider or create an account. You’ll choose whether to add this phone next.',
+      hosted
+          ? 'After you sign in or create an account, you can choose whether to add this phone.'
+          : 'Sign in with your provider or create an account. You’ll choose whether to add this phone next.',
       Icons.link,
       'Have an invitation?',
       'After setup, open Services and tap Connect to scan a QR code or paste a link.',

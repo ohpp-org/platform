@@ -46,7 +46,9 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
       ChallengeError.expired =>
         'This link expired. Ask the service for a new link.',
       ChallengeError.format || ChallengeError.invalid =>
-        'Paste the full OHPP link or code from the service.',
+        hosted
+            ? 'Paste the full invitation link or code from the service.'
+            : 'Paste the full OHPP link or code from the service.',
       null => null,
     };
   }
@@ -97,7 +99,9 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
         scrollable: true,
         title: const Text('Did it connect?'),
         content: Text(
-          'We couldn’t confirm the connection to $domain. Check Connected services. An earlier connection may still appear even if this attempt failed. Check with the service and ask for a fresh link if needed.',
+          hosted
+              ? 'Check Connected services for $domain. An old connection may still be listed. Ask the service to confirm this one before trying a new link.'
+              : 'We couldn’t confirm the connection to $domain. Check Connected services. An earlier connection may still appear even if this attempt failed. Check with the service and ask for a fresh link if needed.',
         ),
         actions: [
           FilledButton(
@@ -131,7 +135,8 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
                 keyboardType: TextInputType.url,
                 maxLines: 2,
                 decoration: const InputDecoration(
-                  labelText: 'OHPP link or code',
+                  labelText:
+                      hosted ? 'Invitation link or code' : 'OHPP link or code',
                   hintText: 'ohpp://register?…',
                 ),
                 onChanged: (_) {
@@ -149,7 +154,11 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
             ] else ...[
               const Brand(),
               const SizedBox(height: 16),
-              const Text('Claimed domain · not verified'),
+              const Text(
+                hosted
+                    ? 'Unverified service address'
+                    : 'Claimed domain · not verified',
+              ),
               Text(
                 invitation.appId,
                 style: theme.textTheme.titleLarge?.copyWith(
@@ -159,18 +168,37 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'This domain comes from the link. It hasn’t been verified here. Only connect if you recognise it.',
+                hosted
+                    ? 'This address comes from the invitation. Only connect if you requested it and recognise the address.'
+                    : 'This domain comes from the link. It hasn’t been verified here. Only connect if you recognise it.',
               ),
               const Divider(height: 28),
               Text('Account · ${_reviewedSession?.email ?? 'Unavailable'}'),
-              Text('Provider · ${providerLabel(context)}'),
+              if (!hosted) Text('Provider · ${providerLabel(context)}'),
               Text(
                 'Expires · ${MaterialLocalizations.of(context).formatMediumDate(invitation.expiry.toLocal())} · ${TimeOfDay.fromDateTime(invitation.expiry.toLocal()).format(context)}',
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Your provider checks the service, then shares your account ID, its service address, a registration ID and an access token. It can ask questions and receive your answers and how they were made.',
-              ),
+              if (hosted) ...[
+                const Text(
+                  'Saysoh checks the service before connecting. The service can ask questions and see your answers and how you replied.',
+                ),
+                const SizedBox(height: 12),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Connection details',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Saysoh shares your account ID, its service address, a registration ID and an access token. It also returns the invitation ID and the time of connection.',
+                ),
+              ] else
+                const Text(
+                  'Your provider checks the service, then shares your account ID, its service address, a registration ID and an access token. It can ask questions and receive your answers and how they were made.',
+                ),
               const SizedBox(height: 12),
               const Text(
                 'Your sign-in email stays private. Connecting sends no answer. Disconnect later in Connected services.',
@@ -196,11 +224,25 @@ class _ConnectionDialogState extends ConsumerState<ConnectionDialog> {
           else
             FilledButton(
               key: const Key('connection-confirm'),
+              // Keep wrapped service addresses inside the button at large text sizes.
+              style:
+                  hosted
+                      ? FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      )
+                      : null,
               onPressed: _sending ? null : () => _connect(invitation),
               child: Semantics(
                 liveRegion: true,
                 child: Text(
                   _sending ? 'Connecting…' : 'Connect to ${invitation.appId}',
+                  textAlign: hosted ? TextAlign.center : null,
                 ),
               ),
             ),

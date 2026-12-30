@@ -45,12 +45,16 @@ class SettingsScreen extends StatelessWidget {
                   Brand(),
                   AboutProvider(),
                   SizedBox(height: 16),
+                  if (!hosted) ...[
+                    Text(
+                      'Your provider handles your questions and records how you answered. Check History for your reply and the service for the outcome.',
+                    ),
+                    SizedBox(height: 12),
+                  ],
                   Text(
-                    'Your provider handles your questions and records how you answered. Check History for your reply and the service for the outcome.',
-                  ),
-                  SizedBox(height: 12),
-                  Text(
-                    'For help with access, a lost phone or your account data, contact your provider. Never send your password or a connection link to support.',
+                    hosted
+                        ? 'Lost your phone? Remove it in Devices on the web. Never share your password or invitation link with support.'
+                        : 'For help with access, a lost phone or your account data, contact your provider. Never send your password or a connection link to support.',
                   ),
                 ],
               ),

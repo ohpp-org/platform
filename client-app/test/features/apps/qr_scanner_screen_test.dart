@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/apps/apps_screen.dart';
 import 'package:ohpp_client/features/apps/qr_scanner_screen.dart';
 import 'package:ohpp_client/shared/providers/apps_provider.dart';
@@ -127,7 +128,12 @@ void main() {
       ]) {
         camera.scan(invalid);
         await tester.pumpAndSettle();
-        expect(find.textContaining('OHPP invitation'), findsOneWidget);
+        expect(
+          find.textContaining(
+            hosted ? 'invitation QR code' : 'OHPP invitation',
+          ),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('connection-confirm')), findsNothing);
       }
       camera

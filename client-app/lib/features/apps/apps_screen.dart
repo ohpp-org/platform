@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ohpp_client/core/edition.dart';
 import 'package:ohpp_client/shared/providers/apps_provider.dart';
 
 import 'connection_dialog.dart';
@@ -93,7 +94,11 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                     const SizedBox(height: 8),
                     Text(
                       _canScan
-                          ? 'Choose Connect to scan a QR code or paste a link. Check the service’s domain before you let it send questions.'
+                          ? hosted
+                              ? 'Have an invitation? Tap Connect to scan a QR code or paste a link.'
+                              : 'Choose Connect to scan a QR code or paste a link. Check the service’s domain before you let it send questions.'
+                          : hosted
+                          ? 'Have an invitation? Tap Connect to paste a link.'
                           : 'Choose Connect to paste a link from a service. Check its domain before you let it send questions.',
                       textAlign: TextAlign.center,
                     ),
@@ -151,9 +156,12 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                     key: const Key('connect-option-qr'),
                     leading: const Icon(Icons.qr_code_scanner),
                     title: const Text('Scan QR code'),
-                    subtitle: const Text(
-                      'Use your camera to scan a code from the service.',
-                    ),
+                    subtitle:
+                        hosted
+                            ? null
+                            : const Text(
+                              'Use your camera to scan a code from the service.',
+                            ),
                     onTap: () => Navigator.pop(ctx, true),
                   ),
                 ListTile(
@@ -161,7 +169,9 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                   leading: const Icon(Icons.content_paste),
                   title: const Text('Paste link'),
                   subtitle: const Text(
-                    'Copy the OHPP link from your service on this phone.',
+                    hosted
+                        ? 'Copy the invitation link from the service first.'
+                        : 'Copy the OHPP link from your service on this phone.',
                   ),
                   onTap: () => Navigator.pop(ctx, false),
                 ),
@@ -214,6 +224,12 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                               (a) => (a['id'] ?? a['appId']) == registration,
                             )
                             .firstOrNull;
+                    final notificationLabel =
+                        current?['pushEnabled'] == null
+                            ? (hosted
+                                ? 'Push notifications · Default shown. We couldn’t check your saved setting.'
+                                : 'Push notifications (default shown, saved setting unavailable)')
+                            : 'Push notifications';
                     return SingleChildScrollView(
                       key: const Key('app-detail-sheet'),
                       padding: const EdgeInsets.all(24),
@@ -233,14 +249,16 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                           Row(
                             children: [
                               Expanded(
-                                child: Text(
-                                  current?['pushEnabled'] == null
-                                      ? 'Push notifications (default shown, saved setting unavailable)'
-                                      : 'Push notifications',
+                                child: ExcludeSemantics(
+                                  excluding: hosted,
+                                  child: Text(notificationLabel),
                                 ),
                               ),
                               Semantics(
-                                label: 'Push notifications',
+                                label:
+                                    hosted
+                                        ? notificationLabel
+                                        : 'Push notifications',
                                 child: Switch(
                                   key: const Key('app-notification-toggle'),
 
@@ -298,7 +316,9 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
             scrollable: true,
             title: Text('Disconnect $domain?'),
             content: const Text(
-              'This stops new questions and cancels outstanding questions from this service. It won’t erase answers already shared. Review saved choices before reconnecting.',
+              hosted
+                  ? 'This stops new questions from this service and cancels its waiting questions. Answers already shared stay shared. Check your saved choices before reconnecting.'
+                  : 'This stops new questions and cancels outstanding questions from this service. It won’t erase answers already shared. Review saved choices before reconnecting.',
             ),
             actions: [
               TextButton(

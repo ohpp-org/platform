@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/apps/apps_screen.dart';
 import 'package:ohpp_client/shared/providers/apps_provider.dart';
 import 'package:ohpp_client/shared/providers/auth_provider.dart';
@@ -52,9 +53,9 @@ void main() {
     testWidgets('Review binds consent to the pasted invitation', (
       tester,
     ) async {
-      await tester.binding.setSurfaceSize(const Size(360, 720));
+      await tester.binding.setSurfaceSize(const Size(320, 700));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final source = _RecordingAppsSource();
       final auth = AuthNotifier(activate: (_) async => true)
@@ -97,6 +98,40 @@ void main() {
         await tap('paste-challenge-submit');
         expect(find.text('Connect to $domain'), findsOneWidget);
         expect(find.textContaining('sam@example.test'), findsOneWidget);
+        if (hosted) {
+          expect(find.text('Unverified service address'), findsOneWidget);
+          final background = find.descendant(
+            of: find.byKey(const Key('connection-confirm')),
+            matching: find.byType(Material),
+          );
+          final shape = tester.widget<Material>(background).shape!;
+          final path = shape.getOuterPath(tester.getRect(background));
+          final label = tester
+              .getRect(find.text('Connect to $domain'))
+              .deflate(1);
+          for (final corner in [
+            label.topLeft,
+            label.topRight,
+            label.bottomLeft,
+            label.bottomRight,
+          ]) {
+            expect(
+              path.contains(corner),
+              isTrue,
+              reason:
+                  'The full recipient must fit within the button background.',
+            );
+          }
+          expect(find.textContaining('Expires ·'), findsOneWidget);
+          expect(
+            find.textContaining('a registration ID and an access token'),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('the invitation ID and the time of connection'),
+            findsOneWidget,
+          );
+        }
         expect(source.processedPayload, isNull);
         return code;
       }
@@ -107,7 +142,12 @@ void main() {
       await review('familiar.test');
       await tap('connection-confirm');
       expect(find.textContaining('Connected to familiar.test'), findsNothing);
-      expect(find.textContaining('earlier connection'), findsOneWidget);
+      expect(
+        find.textContaining(
+          hosted ? 'An old connection' : 'earlier connection',
+        ),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('paste-challenge-field')), findsNothing);
       await tap('connection-decline');
       source.processedPayload = null;
@@ -261,6 +301,23 @@ void main() {
       } finally {
         debugDefaultTargetPlatformOverride = null;
       }
+    });
+
+    testWidgets('Unavailable saved notification state is clear on the switch', (
+      tester,
+    ) async {
+      final app = makeApp()..remove('pushEnabled');
+      await tester.pumpWidget(buildApps(apps: [app]));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-card-0')));
+      await tester.pumpAndSettle();
+      final toggle = find.byKey(const Key('app-notification-toggle'));
+      expect(
+        tester.getSemantics(toggle).label,
+        hosted
+            ? 'Push notifications · Default shown. We couldn’t check your saved setting.'
+            : 'Push notifications',
+      );
     });
 
     testWidgets('Apps_NotificationToggle_UpdatesPref', (tester) async {

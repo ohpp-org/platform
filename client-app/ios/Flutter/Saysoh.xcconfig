@@ -1,2 +1,5 @@
 CLIENT_NAME = Saysoh
 CLIENT_ICON = SaysohIcon
+CAMERA_USAGE = $(CLIENT_NAME) uses the camera to scan invitation QR codes. You can review the connection before sharing anything.
+FACE_ID_USAGE = For some questions, $(CLIENT_NAME) uses Face ID on this iPhone to unlock the key that signs your answer.
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = $(inherited) SAYSOH

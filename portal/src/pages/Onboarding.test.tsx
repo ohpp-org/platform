@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, RouterProvider } from '@tanstack/react-router'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
@@ -21,16 +22,18 @@ const invitation = (domain: string, expires = Date.now() + 60000) => btoa(JSON.s
 const token = (sub = subject, lifetime = 3600) => 'header.' + btoa(JSON.stringify({ sub, exp: Date.now() / 1000 + lifetime })) + '.signature'
 const summary = vi.fn()
 const send = vi.fn()
+let emailSetup = false
 const find = (key: string) => screen.findByTestId('ohpp.' + key)
 
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn())
+  emailSetup = false
   send.mockReset()
   summary.mockReset().mockImplementation(() => Promise.resolve(Response.json(account)))
   vi.stubGlobal('fetch', (request: Request | string, init?: RequestInit) =>
     request instanceof Request && new URL(request.url).pathname === '/api/users/me/summary'
       ? summary(request) : request instanceof Request && request.url.endsWith('/api/auth/options')
-        ? Promise.resolve(Response.json({ emailSetup: false })) : send(request, init))
+        ? Promise.resolve(Response.json({ emailSetup })) : send(request, init))
   vi.spyOn(api, 'createUser').mockResolvedValue(undefined)
   vi.spyOn(api, 'getUserSummary').mockResolvedValue(account)
   vi.spyOn(api, 'getDevices').mockResolvedValue([])
@@ -77,10 +80,18 @@ it.each(['login', 'register'])('resumes only the invitation after %s and waits f
   expect(await auth.json()).toEqual({ email: account.email, password: secret })
   expect(sessionSubject()).toBe(subject)
   const review = await find('registerapp.preview')
-  expect(review).toHaveTextContent(/claimed domain/i)
-  expect(review).toHaveTextContent(/not verified/i)
+  expect(review).toHaveTextContent(branded ? /unverified service address/i : /claimed domain/i)
+  expect(review).toHaveTextContent(branded ? /unverified/i : /not verified/i)
   expect(review).toHaveTextContent(account.email)
-  expect(review).toHaveTextContent(window.location.host)
+  if (branded) {
+    expect(review).toHaveTextContent('Saysoh account')
+    const details = screen.getByText(/registration ID and an access token/)
+    expect(details).not.toBeVisible()
+    await user.click(screen.getByText('Connection details'))
+    expect(details).toBeVisible()
+    expect(review).toHaveTextContent(/invitation ID and the time of connection/)
+    expect(review).not.toHaveTextContent(window.location.host)
+  } else expect(review).toHaveTextContent(window.location.host)
   expect(review).toHaveTextContent(/email stays private/i)
   expect(send).toHaveBeenCalledTimes(1)
   send.mockResolvedValueOnce(Response.json({ appId: 'repair.example' }))
@@ -144,6 +155,22 @@ it('refuses malformed, expired and confusing claims locally and lets the user wa
   await user.click(await find('registerapp.cancel'))
   expect(await find('registerapp.uri')).toHaveValue('')
   expect(send).not.toHaveBeenCalled()
+})
+
+it.each(['register', 'login'])('offers a way back from email setup without confirming delivery (%s)', async mode => {
+  emailSetup = true
+  const user = open('/' + mode, false)
+  if (mode === 'login') await user.click(await find('login.reset'))
+  await user.type(await find(mode + '.email'), account.email)
+  send.mockResolvedValueOnce(new Response(null, { status: 202 }))
+  await user.click(await find(mode + '.submit'))
+  const notice = await find('auth.check-email')
+  expect(notice).toHaveTextContent(branded ? /If a link arrives/ : /If eligible/)
+  expect(notice).toHaveTextContent(/Forgot password/)
+  if (branded) expect(notice).not.toHaveTextContent(/contact your provider/)
+  await user.click(await find(mode === 'login' ? 'login.reset' : 'register.back-to-login'))
+  expect(await find('login.reset')).toHaveTextContent('Forgot password?')
+  expect(await find('login.password')).toBeVisible()
 })
 
 it('withholds connection consent when the provider omits the account email', async () => {
@@ -218,7 +245,9 @@ it.each(['sign-out', 'switch', 'unchanged'])('binds confirmation to the review d
 
 it('guides a new person directly to a connection and exposes account recovery without token controls', async () => {
   const user = open('/')
-  expect(await find('dashboard.welcome')).not.toHaveTextContent(account.email)
+  await find('dashboard.heading')
+  if (branded) expect(screen.queryByTestId('ohpp.dashboard.welcome')).toBeNull()
+  else expect(await find('dashboard.welcome')).not.toHaveTextContent(account.email)
   expect(await find('dashboard.start')).toHaveAttribute('href', '/register-app')
   expect(await find('nav.link./pending')).toHaveTextContent('Questions')
   await user.click(await find('nav.link./settings'))
@@ -332,7 +361,7 @@ it.each(['switch', 'refresh'])('binds an acknowledged choice to the displayed se
     await refreshAccessToken()
     fireEvent(window, new StorageEvent('storage'))
     await user.click(save)
-    await screen.findByText('Choice saved.')
+    await screen.findByText(branded ? 'Rule saved for future questions.' : 'Choice saved.')
     expect(writes).toHaveBeenCalledOnce()
     expect(writes.mock.calls[0][0].headers.get('Authorization')).toBe('Bearer ' + renewed)
     return
@@ -348,13 +377,22 @@ it('identifies the product, operator and open protocol separately on sign-in and
   const user = open('/login', false)
   await find('login.submit')
   const about = await find('about.open')
-  const product = import.meta.env.VITE_PORTAL_BRAND === 'saysoh' ? 'Saysoh' : 'Portal'
+  const product = branded ? 'Saysoh' : 'Portal'
+  if (branded) {
+    expect(screen.getByRole('heading', { name: 'Sign in to Saysoh' })).toBeVisible()
+    expect(document.body).not.toHaveTextContent(window.location.host)
+  } else expect(document.body).toHaveTextContent(window.location.host)
   expect(about).toHaveAccessibleName('About ' + product)
   await user.click(about)
   const dialog = screen.getByRole('dialog')
   expect(dialog).toHaveTextContent('Open Human Participation Protocol')
   expect(dialog).toHaveTextContent(window.location.host)
-  expect(dialog).toHaveTextContent(/compatible provider/i)
+  if (product === 'Saysoh') {
+    expect(dialog).toHaveTextContent('This site · ' + window.location.host)
+    expect(dialog).toHaveTextContent(/connects only to Saysoh/)
+    expect(dialog).toHaveTextContent(/doesn’t run or certify Saysoh/)
+    expect(document.body).not.toHaveTextContent(/choose another|different provider/i)
+  } else expect(dialog).toHaveTextContent(/compatible provider/i)
   if (product === 'Portal') expect(document.body).not.toHaveTextContent('Saysoh')
   await user.keyboard('{Escape}')
   await waitFor(() => expect(about).toHaveFocus())
@@ -385,7 +423,7 @@ it('shows a forged familiar domain as unverified and shares nothing on refusal',
   const user = open('/register-app#challenge=' + invitation('familiar.example'))
   const review = await find('registerapp.preview')
   expect(review).toHaveTextContent('familiar.example')
-  expect(review).toHaveTextContent(/not verified/i)
+  expect(review).toHaveTextContent(branded ? /unverified/i : /not verified/i)
   expect(review).toHaveTextContent(/access token/i)
   expect(review.querySelector('img[src^="http"],iframe')).toBeNull()
   await user.click(await find('registerapp.cancel'))

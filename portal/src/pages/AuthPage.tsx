@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { onboarding } from '../api/onboarding'
 import { loginMarker, sessionSubject, setTokens } from '../auth/token'
 import { InvitationStage, Provider, PublicPage } from '../components/Brand'
+import { branded } from '../provider'
 import { Recovery } from '../components/Recovery'
 import { invitationHash, readInvitation } from '../invitation'
 
@@ -44,7 +45,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       if (emailOnly) {
         const { response } = await onboarding.POST(recover ? '/api/auth/recover' : '/api/auth/register', { body: { email } })
         if (response.status === 202) setSent(true)
-        else setError('Couldn’t request the email. Try again later or contact your provider.')
+        else setError(branded ? 'We couldn’t request a password link. Try again later.' : 'Couldn’t request the email. Try again later or contact your provider.')
         return
       }
       const body = { email, password: String(form.get('password')) }
@@ -60,7 +61,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         } else if (response.status === 401) {
           setError('Sign-in failed. Check your email and password, then try again.')
         } else {
-          setError('We couldn’t finish. Check your details and try again. If this continues, contact your provider.')
+          setError(branded ? 'We couldn’t finish. Check your details and try again.' : 'We couldn’t finish. Check your details and try again. If this continues, contact your provider.')
         }
         return
       }
@@ -68,7 +69,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
       setTokens(data.accessToken, data.refreshToken ?? '')
       await navigate({ to: hash ? '/register-app' : '/', hash, replace: true })
     } catch {
-      setError('Couldn’t reach your provider. Check your connection and try again.')
+      setError(branded ? 'Can’t reach Saysoh. Check your connection and try again.' : 'Couldn’t reach your provider. Check your connection and try again.')
     } finally {
       if (attempt.current === submitted) {
         attempt.current = undefined
@@ -81,29 +82,44 @@ export function AuthPage({ register = false }: { register?: boolean }) {
     <PublicPage>
       <InvitationStage>
         <div className="space-y-3">
-          <p className="eyebrow">{preview ? 'Connection invitation' : 'Your participation account'}</p>
-          <h1 className="page-title">{recover ? 'Reset your password' : register ? 'Create your account' : 'Sign in'} <em>with your provider.</em></h1>
-          <p className="muted"><Provider /></p>
+          {!branded && <p className="eyebrow">{preview ? 'Connection invitation' : 'Your participation account'}</p>}
+          <h1 className="page-title">
+            {branded
+              ? recover ? 'Reset your Saysoh password' : register ? 'Create your Saysoh account' : 'Sign in to Saysoh'
+              : <>{recover ? 'Reset your password' : register ? 'Create your account' : 'Sign in'} <em>with your provider.</em></>}
+          </h1>
+          {!branded && <p className="muted"><Provider /></p>}
           {preview && (
             <p className="notice" data-testid="ohpp.auth.invitation">
               {preview.invitation
-                ? <>This link claims to be from <bdi className="font-semibold">{preview.invitation.domain}</bdi>. The domain is not verified. Signing in won’t connect the service.</>
+                ? <>{branded ? 'This invitation says it’s from' : 'This link claims to be from'} <bdi className="font-semibold">{preview.invitation.domain}</bdi>.{' '}
+                  {branded ? 'We haven’t verified that address.' : 'The domain is not verified.'} Signing in won’t connect the service.</>
                 : preview.error}
             </p>
           )}
         </div>
         <section className="space-y-4">
-          {window.location.search === '?local-signout' && <p role="alert" className="notice">Signed out on this browser. Your provider couldn’t confirm ending the session. Check active sessions with your provider.</p>}
+          {window.location.search === '?local-signout' && <p role="alert" className="notice">
+            {branded
+              ? 'You’re signed out of this browser. Saysoh couldn’t confirm that your session ended.'
+              : 'Signed out on this browser. Your provider couldn’t confirm ending the session. Check active sessions with your provider.'}
+          </p>}
           {sent ? <p role="status" className="notice" data-testid="ohpp.auth.check-email">
-            Check your email. If eligible, you’ll get a short-lived link to set your password. Then return here to sign in. If it doesn’t arrive, try Forgot password or contact your provider.
-          </p> : register && options.isError ? <button className="secondary" onClick={() => void options.refetch()}>Retry provider check</button>
-            : register && options.isPending ? <p role="status">Checking your provider…</p> :
+            {branded
+              ? 'Check your email. If a link arrives, use it soon to set your password. Then come back to sign in. No email? Go back to sign in and choose Forgot password.'
+              : 'Check your email. If eligible, you’ll get a short-lived link to set your password. Then return here to sign in. If it doesn’t arrive, try Forgot password or contact your provider.'}
+          </p> : register && options.isError ? <button className="secondary" onClick={() => void options.refetch()}>{branded ? 'Try loading sign-up options again' : 'Retry provider check'}</button>
+            : register && options.isPending ? <p role="status">{branded ? 'Loading sign-up options…' : 'Checking your provider…'}</p> :
           <form onSubmit={submit} className="space-y-4" aria-describedby={error ? 'auth-error' : undefined}>
             <label className="field">Email
               <input data-testid={`ohpp.${mode}.email`} type="email" name="email" autoComplete="email"
                 autoCapitalize="none" spellCheck={false} required />
             </label>
-            {emailOnly ? <p className="muted">Your provider will email a link so you can set your password.</p> :
+            {emailOnly ? <p className="muted">
+              {branded
+                ? 'Enter your email to request a password link.'
+                : 'Your provider will email a link so you can set your password.'}
+            </p> :
             <label className="field">Password
               <input data-testid={`ohpp.${mode}.password`} type="password" name="password"
                 autoComplete={register ? 'new-password' : 'current-password'} required />
@@ -117,7 +133,11 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             onClick={() => { setError(''); setSent(false); setRecover(!recover) }}>
             {recover ? 'Back to sign in' : 'Forgot password?'}
           </button>}
-          {!register && !recover && <p className="muted">Reloading or signing in on another tab ends this tab’s session.</p>}
+          {!register && !recover && <p className="muted">
+            {branded
+              ? 'Refreshing this page or signing in on another tab signs you out here.'
+              : 'Reloading or signing in on another tab ends this tab’s session.'}
+          </p>}
           <div className="text-center">
             {!loading && <Link className="text-link" replace hash={hash} to={register ? '/login' : '/register'}
               data-testid={register ? 'ohpp.register.back-to-login' : 'ohpp.login.create-account'}>
@@ -125,9 +145,9 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             </Link>}
           </div>
           <details className="muted">
-            <summary className="py-2" data-testid="ohpp.auth.help">Can’t sign in or need a different provider?</summary>
+            <summary className="py-2" data-testid="ohpp.auth.help">{branded ? 'Can’t sign in?' : 'Can’t sign in or need a different provider?'}</summary>
             <Recovery />
-            <p className="mt-2">To use a different provider, return to the service and choose it there. Request a fresh invitation.</p>
+            {!branded && <p className="mt-2">To use a different provider, return to the service and choose it there. Request a fresh invitation.</p>}
           </details>
         </section>
       </InvitationStage>

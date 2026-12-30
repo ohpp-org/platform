@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/history/history_detail_screen.dart';
 
 void main() {
@@ -78,11 +79,19 @@ void main() {
         );
         expect(find.text('Visit day?'), findsOneWidget);
         expect(find.text('Friday'), findsOneWidget);
-        expect(find.text('Direct from device'), findsOneWidget);
+        expect(
+          find.text(hosted ? 'Direct reply on a device' : 'Direct from device'),
+          findsOneWidget,
+        );
         expect(find.text('Answer recorded'), findsOneWidget);
         expect(find.byType(SelectableText), findsOneWidget);
         expect(find.text('req-1'), findsOneWidget);
-        expect(find.textContaining('receipt is unconfirmed'), findsOneWidget);
+        expect(
+          find.textContaining(
+            hosted ? 'see if it received the answer' : 'receipt is unconfirmed',
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('internal data'), findsNothing);
       },
     );
@@ -95,7 +104,10 @@ void main() {
             entry: {'status': 'Resolved', 'attestationPayload': 'private'},
           ),
         );
-        expect(find.text('Answer unavailable'), findsOneWidget);
+        expect(
+          find.text(hosted ? 'Answer not shown' : 'Answer unavailable'),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('detail-attestation-toggle')),
           findsNothing,
@@ -110,7 +122,10 @@ void main() {
           ),
         );
         expect(find.text('Friday'), findsNothing);
-        expect(find.text('Direct from device'), findsNothing);
+        expect(
+          find.text(hosted ? 'Direct reply on a device' : 'Direct from device'),
+          findsNothing,
+        );
       },
     );
 
@@ -128,7 +143,10 @@ void main() {
             },
           ),
         );
-        expect(find.text('Delegated'), findsOneWidget);
+        expect(
+          find.text(hosted ? 'Answered by a delegate' : 'Delegated'),
+          findsOneWidget,
+        );
         expect(find.text('Friday'), findsNothing);
         expect(
           find.byKey(const Key('detail-attestation-toggle')),
@@ -150,7 +168,10 @@ void main() {
         ),
       );
       expect(find.text('raw'), findsNothing);
-      expect(find.text('Answer unavailable'), findsOneWidget);
+      expect(
+        find.text(hosted ? 'Answer not shown' : 'Answer unavailable'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('HistoryDetail_ShowsFullInfo', (tester) async {

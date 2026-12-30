@@ -61,7 +61,10 @@ class HistoryDetailScreen extends StatelessWidget {
                       if (receipt.answered) ...[
                         const SizedBox(height: 8),
                         Text(
-                          receipt.answer ?? 'Answer unavailable',
+                          receipt.answer ??
+                              (hosted
+                                  ? 'Answer not shown'
+                                  : 'Answer unavailable'),
                           style: text.titleLarge,
                         ),
                         const SizedBox(height: 6),
@@ -75,7 +78,9 @@ class HistoryDetailScreen extends StatelessWidget {
                       if (receipt.answered) ...[
                         const Divider(height: 24),
                         const Text(
-                          'Service receipt is unconfirmed. Check with the service for the outcome.',
+                          hosted
+                              ? 'Check with the service to see if it received the answer and what happened next.'
+                              : 'Service receipt is unconfirmed. Check with the service for the outcome.',
                         ),
                       ],
                     ],
@@ -92,9 +97,9 @@ class HistoryDetailScreen extends StatelessWidget {
                   transaction,
                   key: const Key('detail-transaction'),
                 ),
-              info('Provider', providerLabel(context)),
+              if (!hosted) info('Provider', providerLabel(context)),
               if (receipt.created case final created?)
-                info('Received', created),
+                info(hosted ? 'Question received' : 'Received', created),
               if (receipt.field('deviceName') case final device?)
                 info('Device', device),
               if (receipt.reference case final reference?) ...[
@@ -116,7 +121,9 @@ class HistoryDetailScreen extends StatelessWidget {
                 ExpansionTile(
                   key: const Key('detail-attestation-toggle'),
                   tilePadding: EdgeInsets.zero,
-                  title: const Text('Attestation details'),
+                  title: const Text(
+                    hosted ? 'Signed record details' : 'Attestation details',
+                  ),
                   expandedCrossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text('Payload'),

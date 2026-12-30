@@ -12,7 +12,7 @@ Run a participation service, manage your account in the browser and answer quest
 
 The [OHPP specification](https://github.com/ohpp-org/protocol/tree/main/docs/04-specification) defines the Requester–Resolver exchange. Account access, device enrolment and delivery to this client belong to the reference provider. You can implement a different provider or client.
 
-The [mobile app](client-app/README.md#change-provider) can select a compatible HTTPS provider before sign-in. Each provider hosts its own Portal and keeps its own accounts, connections, rules, devices and records. A client needs that provider’s account, enrolment and delivery APIs. The public OHPP interface alone does not establish client compatibility.
+The [reference mobile app](client-app/README.md#change-provider) can select a compatible HTTPS provider before sign-in. The Saysoh edition connects only to the Saysoh provider configured at build time. Either edition can connect to many independent requesting services. Each provider hosts its own Portal and keeps its own accounts, connections, rules, devices and records. A client needs that provider’s account, enrolment and delivery APIs. The public OHPP interface alone does not establish client compatibility.
 
 ## Build locally
 
@@ -42,8 +42,8 @@ These optional values are public. Pass them as environment variables when runnin
 | Setting | Purpose |
 | --- | --- |
 | `VITE_PORTAL_BRAND` | Only `saysoh` selects the Saysoh name, artwork and icon. |
-| `VITE_PROVIDER_NAME` | Operator’s public name. Defaults to the Portal host. The requester’s domain appears separately. |
-| `VITE_RECOVERY_URL` | Optional public HTTPS support page for providers without email recovery. Portal opens it without sending a referrer or adding account or invitation data. With no valid URL, people see instructions for contacting the provider. |
+| `VITE_PROVIDER_NAME` | Neutral edition operator’s public name. Defaults to the Portal host. For Saysoh, omit this setting or use `Saysoh`. The requester’s domain appears separately. |
+| `VITE_RECOVERY_URL` | Optional public HTTPS support page for providers without email recovery. Portal opens it without sending a referrer or adding account or invitation data. Without a valid URL, the neutral Portal suggests contacting the provider. Saysoh reminds people to use only trusted recovery links. |
 
 ### Account sessions
 

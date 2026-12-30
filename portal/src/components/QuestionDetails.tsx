@@ -1,5 +1,8 @@
-export const providerName = import.meta.env.VITE_PROVIDER_NAME?.trim() || window.location.host
-export const recordedMessage = 'Recorded by your provider. Check with the service for the outcome.'
+import { branded } from '../provider'
+export { providerName } from '../provider'
+export const recordedMessage = branded
+  ? 'Saysoh recorded the answer. Check with the service to see if it received the answer and what happened next.'
+  : 'Recorded by your provider. Check with the service for the outcome.'
 
 export function focusOnMount(node: HTMLElement | null) {
   node?.focus()

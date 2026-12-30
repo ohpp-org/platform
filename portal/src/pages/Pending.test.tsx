@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -6,6 +7,9 @@ import { ToastProvider } from '../components/Toast'
 import { api, client } from '../api/client'
 import type { components } from '../api/schema'
 import { Pending } from './Pending'
+
+const recordLabel = branded ? 'View record' : 'View this answer'
+const delegateLabel = branded ? 'Their Saysoh ID' : "Delegate's Resolver user ID"
 
 function review() {
   fireEvent.click(screen.getByRole('button', { name: 'Review answer' }))
@@ -157,9 +161,9 @@ describe('Pending protocol controls', () => {
     choice.focus()
     await user.keyboard('{Enter}')
     expect(choice).toHaveAttribute('aria-pressed', 'true')
-    await user.click(within(screen.getByTestId('ohpp.pending.card.select-request')).getByRole('button', { name: 'Close without answering' }))
+    await user.click(within(screen.getByTestId('ohpp.pending.card.select-request')).getByRole('button', { name: branded ? 'Discard draft' : 'Close without answering' }))
     expect(submitted).toEqual([])
-    await user.click(screen.getByRole('button', { name: 'Answer yourself' }))
+    await user.click(screen.getByRole('button', { name: branded ? 'Reopen question' : 'Answer yourself' }))
     expect(screen.getByRole('button', { name: 'Custom option' })).toHaveAttribute('aria-pressed', 'false')
     await user.click(screen.getByRole('button', { name: 'Custom option' }))
     await user.click(within(screen.getByTestId('ohpp.pending.card.select-request')).getByText('Review answer'))
@@ -185,16 +189,16 @@ describe('Pending protocol controls', () => {
     renderPending()
 
     await user.click(await screen.findByTestId('ohpp.pending.delegate.open.select-request'))
-    await user.type(screen.getByLabelText("Delegate's Resolver user ID"), DELEGATE_ID)
+    await user.type(screen.getByLabelText(delegateLabel), DELEGATE_ID)
     await user.click(screen.getByRole('button', { name: 'Review assignment' }))
 
-    const confirmText = await screen.findByText(/Assign this request to Resolver user/)
+    const confirmText = await screen.findByText(branded ? /Let the person with Saysoh ID/ : /Assign this request to Resolver user/)
     expect(confirmText).toHaveTextContent(DELEGATE_ID)
     expect((await screen.findAllByText(/can submit one answer/)).length).toBeGreaterThan(0)
     expect(screen.getByText(/no longer be able to answer/)).toBeVisible()
 
     expect(screen.getByText(/can’t take it back/)).toBeVisible()
-    const recipient = screen.getByLabelText("Delegate's Resolver user ID")
+    const recipient = screen.getByLabelText(delegateLabel)
     await user.clear(recipient)
     expect(screen.queryByRole('button', { name: 'Confirm assignment' })).toBeNull()
     await user.type(recipient, DELEGATE_ID)
@@ -210,7 +214,7 @@ describe('Pending protocol controls', () => {
 
     const assigned = await screen.findByTestId('ohpp.pending.assigned.select-request')
     expect(assigned).toHaveTextContent(DELEGATE_ID)
-    expect(assigned).toHaveTextContent(/Waiting for their answer/)
+    expect(assigned).toHaveTextContent(branded ? /Waiting for .* to answer/ : /Waiting for their answer/)
     expect(screen.queryByRole('button', { name: 'Custom option' })).toBeNull()
   })
 
@@ -221,16 +225,16 @@ describe('Pending protocol controls', () => {
     renderPending()
 
     await user.click(await screen.findByTestId('ohpp.pending.delegate.open.select-request'))
-    const input = screen.getByLabelText("Delegate's Resolver user ID")
+    const input = screen.getByLabelText(delegateLabel)
 
     await user.type(input, 'not-a-uuid')
     await user.click(screen.getByRole('button', { name: 'Review assignment' }))
-    expect(await screen.findByText(/valid Resolver user ID/)).toBeVisible()
+    expect(await screen.findByText(branded ? /Paste the whole ID here/ : /valid Resolver user ID/)).toBeVisible()
 
     await user.clear(input)
     await user.type(input, OWN_ID)
     await user.click(screen.getByRole('button', { name: 'Review assignment' }))
-    expect(await screen.findByText(/cannot assign this request to yourself/)).toBeVisible()
+    expect(await screen.findByText(branded ? /your own ID/ : /cannot assign this request to yourself/)).toBeVisible()
 
     const delegateCalls = post.mock.calls.filter(([path]) => String(path).includes('delegate'))
     expect(delegateCalls).toHaveLength(0)
@@ -248,7 +252,7 @@ describe('Pending protocol controls', () => {
     renderPending()
 
     await user.click(await screen.findByTestId('ohpp.pending.delegate.open.select-request'))
-    await user.type(screen.getByLabelText("Delegate's Resolver user ID"), DELEGATE_ID)
+    await user.type(screen.getByLabelText(delegateLabel), DELEGATE_ID)
     await user.click(screen.getByRole('button', { name: 'Review assignment' }))
     await user.click(await screen.findByRole('button', { name: 'Confirm assignment' }))
 
@@ -270,7 +274,7 @@ describe('Pending protocol controls', () => {
     sendChoice()
     await waitFor(() => expect(submitted).toContainEqual({ selectedOption: 'custom-key' }))
     expect(await screen.findByText(/record is only available to the owner/i)).toBeVisible()
-    expect(screen.queryByText('View this answer')).toBeNull()
+    expect(screen.queryByText(recordLabel)).toBeNull()
   })
 
   it('Pending_OwnerAssignedRequest_ShowsAssignedStateAndNoAnswerControls', async () => {
@@ -294,7 +298,7 @@ describe('Pending protocol controls', () => {
     await screen.findByText('Choose one')
     expect(screen.queryByText(OWN_ID)).toBeNull()
     const share = screen.getByTestId('ohpp.pending.own-id.open')
-    expect(share).toHaveAccessibleName(/Share my ID/)
+    expect(share).toHaveAccessibleName(branded ? 'Show my Saysoh ID' : /Share my ID/)
     await user.click(share)
     const value = await screen.findByTestId('ohpp.pending.own-id.value')
     expect(value).toHaveTextContent(OWN_ID)
@@ -362,9 +366,9 @@ describe('Pending saved choices', () => {
       await user.selectOptions(answer, autoRespondOption)
       expect(form.getByText('custom-key')).toBeVisible()
       expect(form.getByText(/Custom option/, { selector: 'strong' })).toBeVisible()
-      expect(form.getByText(/Both the label and key must match/)).toBeVisible()
+      expect(form.getByText(branded ? /answer text and key must both match/ : /Both the label and key must match/)).toBeVisible()
     } else {
-      expect(form.getByText(/Without an enrolled device/)).toBeVisible()
+      expect(form.getByText(branded ? /require a registered device/ : /Without an enrolled device/)).toBeVisible()
     }
     expect(save).toBeDisabled()
     await user.click(form.getByRole('checkbox'))
@@ -395,7 +399,7 @@ describe('Pending saved choices', () => {
     renderPending()
 
     const notice = await screen.findByTestId('ohpp.pending.requires-device.protected')
-    expect(notice).toHaveTextContent(/requires your enrolled device/i)
+    expect(notice).toHaveTextContent(branded ? /device linked to this question/i : /requires your enrolled device/i)
     const card = within(screen.getByTestId('ohpp.pending.card.protected'))
     expect(card.queryByRole('button')).toBeNull()
     expect(screen.queryByText(/Secret/)).toBeNull()
@@ -470,7 +474,7 @@ describe('Pending saved choices', () => {
     renderPending()
     const old = within(await screen.findByTestId('ohpp.pending.choice.rule.legacy'))
     expect(old.queryByRole('button', { name: 'Re-enable' })).toBeNull()
-    expect(old.getByText(/consent/i)).toBeVisible()
+    expect(old.getByText(branded ? /answer text is missing/i : /consent/i)).toBeVisible()
     const bound = within(screen.getByTestId('ohpp.pending.choice.rule.bound'))
     expect(bound.getByText('Friday')).toBeVisible()
     fireEvent.click(bound.getByRole('button', { name: 'Re-enable' }))
@@ -523,22 +527,24 @@ describe('Review and recovery', () => {
     expect(screen.getByRole('button', { name: 'Friday' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(screen.getByText('Saturday'))
     review()
-    await user.click(screen.getByText('Close without answering'))
+    await user.click(screen.getByText(branded ? 'Discard draft' : 'Close without answering'))
     expect(submitted).toEqual([])
-    await user.click(screen.getByText('Answer yourself'))
+    await user.click(screen.getByText(branded ? 'Reopen question' : 'Answer yourself'))
     expect(screen.getByText('Review answer')).toBeDisabled()
     await user.click(screen.getByText('Saturday'))
     review()
     await user.dblClick(screen.getByRole('button', { name: /Send answer/ }))
     expect(submitted).toEqual([{ selectedOption: 'sat' }])
     expect(detail).not.toHaveBeenCalled()
-    await user.click(await screen.findByText('View this answer'))
+    await user.click(await screen.findByText(recordLabel))
     const receipt = within(screen.getByRole('dialog'))
     expect(await receipt.findByText('Answer details unavailable here.')).toBeVisible()
     expect(detail).toHaveBeenCalledExactlyOnceWith('select-request')
     expect(receipt.getByText('select-request')).toBeVisible()
-    expect(receipt.getByText('Direct (browser)')).toBeVisible()
-    expect(receipt.getByText('Recorded by your provider. Check with the service for the outcome.')).toBeVisible()
+    expect(receipt.getByText(branded ? 'Direct reply in a browser' : 'Direct (browser)')).toBeVisible()
+    expect(receipt.getByText(branded
+      ? 'Saysoh recorded the answer. Check with the service to see if it received the answer and what happened next.'
+      : 'Recorded by your provider. Check with the service for the outcome.')).toBeVisible()
     expect(document.body).not.toHaveTextContent('Saturday')
   })
 
@@ -547,7 +553,7 @@ describe('Review and recovery', () => {
     renderPending()
     fireEvent.click(await screen.findByText('Custom option'))
     sendChoice()
-    expect(await screen.findByText(/provider rejected/)).toBeVisible()
+    expect(await screen.findByText(branded ? /Saysoh couldn’t accept/ : /provider rejected/)).toBeVisible()
     expect(screen.queryByText(/Send answer/)).toBeNull()
     expect(screen.getByText('Review answer')).toBeEnabled()
     expect(submitted).toHaveLength(1)
@@ -567,11 +573,11 @@ describe('Review and recovery', () => {
     sendChoice()
     fireEvent.click(await screen.findByText('Check status'))
     if (found) {
-      fireEvent.click(await screen.findByText('View this answer'))
+      fireEvent.click(await screen.findByText(recordLabel))
       expect(await screen.findByText('Recorded option')).toBeVisible()
     } else {
-      expect(await screen.findByText(/couldn’t confirm the result/i)).toBeVisible()
-      expect(screen.queryByText('View this answer')).toBeNull()
+      expect(await screen.findByText(branded ? /couldn’t confirm what happened/i : /couldn’t confirm the result/i)).toBeVisible()
+      expect(screen.queryByText(recordLabel)).toBeNull()
     }
     expect(screen.queryByText('Review answer')).toBeNull()
     expect(submitted).toHaveLength(1)
@@ -627,6 +633,7 @@ describe('Review and recovery', () => {
     renderPending()
     const input = await screen.findByTestId('ohpp.pending.input.field')
     expect(input).toHaveAttribute('type', 'password')
+    expect(document.body).toHaveTextContent(branded ? /Saysoh and the service can read/ : /Your provider and the service can read/)
     fireEvent.change(input, { target: { value: 'private-code' } })
     expect(document.body).not.toHaveTextContent('private-code')
     review()
@@ -647,7 +654,7 @@ describe('Review and recovery', () => {
     fireEvent.click(other.getByText('Custom option'))
     fireEvent.click(other.getByText('Review answer'))
     fireEvent.click(other.getByText('Send answer'))
-    await screen.findByText('View this answer')
+    await screen.findByText(recordLabel)
     expect(hidden.queryByText('Send answer')).toBeNull()
     expect(hidden.getByLabelText('Your answer')).toHaveValue('')
     expect(hidden.getByText('Review answer')).toBeDisabled()
@@ -804,12 +811,12 @@ describe('Review and recovery', () => {
     fireEvent.change(await screen.findByTestId('ohpp.pending.input.field'), { target: { value: 'private draft' } })
     fireEvent.click(within(screen.getByTestId('ohpp.pending.card.draft')).getByText('Review answer'))
     fireEvent.click(screen.getByTestId('ohpp.pending.delegate.open.select-request'))
-    await screen.findByLabelText("Delegate's Resolver user ID")
+    await screen.findByLabelText(delegateLabel)
     enrolled = true
     await act(async () => { await query.invalidateQueries({ queryKey: ['web-approvals-pending'] }) })
     await screen.findByTestId('ohpp.pending.disabled-notice')
     expect(document.body).not.toHaveTextContent('private draft')
-    expect(screen.queryByLabelText("Delegate's Resolver user ID")).toBeNull()
+    expect(screen.queryByLabelText(delegateLabel)).toBeNull()
     enrolled = false
     fireEvent.click(screen.getByText('Check again'))
     expect(await screen.findByTestId('ohpp.pending.input.field')).toHaveValue('')

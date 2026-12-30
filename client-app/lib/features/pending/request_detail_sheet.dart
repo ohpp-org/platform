@@ -193,7 +193,9 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
           error.contains('requires an enrolled iPhone')) {
         _notice =
             widget.request.requiresDevice
-                ? 'Nothing sent. Try Face ID on the enrolled iPhone or ask the service for a new question.'
+                ? hosted
+                    ? 'Nothing sent. Try Face ID on the linked iPhone or ask the service for a new question.'
+                    : 'Nothing sent. Try Face ID on the enrolled iPhone or ask the service for a new question.'
                 : error.contains('Signing key missing')
                 ? 'Nothing sent. Sign out and relink this phone before answering.'
                 : 'Nothing sent. The device check didn’t finish. Try again or close this question.';
@@ -378,7 +380,9 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                     const Padding(
                       padding: EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Use your enrolled iPhone. Face ID checks locally before sending.',
+                        hosted
+                            ? 'Use the iPhone linked to this question. Face ID runs on that iPhone before sending.'
+                            : 'Use your enrolled iPhone. Face ID checks locally before sending.',
                       ),
                     ),
                   if (invalidOptions)
@@ -412,13 +416,16 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                             ),
                             const SizedBox(height: 8),
                             Text('To · ${request.appId}'),
-                            Text('Provider · ${providerLabel(context)}'),
+                            if (!hosted)
+                              Text('Provider · ${providerLabel(context)}'),
                           ],
                         ),
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'The provider records your answer and how you replied. Check with the service for the outcome.',
+                        hosted
+                            ? 'Saysoh records your answer and how you replied. The service decides what happens next.'
+                            : 'The provider records your answer and how you replied. Check with the service for the outcome.',
                       ),
                     ] else
                       AbsorbPointer(
@@ -470,8 +477,10 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
                     !invalidOptions &&
                     request.type != RequestType.signature)
                   if (reviewed == null) ...[
-                    const Text('Review your answer before sending.'),
-                    const SizedBox(height: 14),
+                    if (!hosted) ...[
+                      const Text('Review your answer before sending.'),
+                      const SizedBox(height: 14),
+                    ],
                     ElevatedButton(
                       key: const Key('detail-review'),
                       style: _button,
@@ -702,11 +711,13 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
       key: const Key('response-input-text'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Enter your response',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 12),
+        if (!hosted) ...[
+          const Text(
+            'Enter your response',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           key: const Key('ohpp.detail.text-field'),
           controller: _textController,
@@ -715,7 +726,13 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
           autocorrect: !widget.masked,
           enableSuggestions: !widget.masked,
           maxLines: widget.masked ? 1 : 3,
-          decoration: const InputDecoration(hintText: 'Type your response...'),
+          decoration:
+              hosted
+                  ? const InputDecoration(
+                    labelText: 'Your answer',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                  )
+                  : const InputDecoration(hintText: 'Type your response...'),
           onChanged: (_) => setState(() {}),
         ),
       ],
@@ -727,11 +744,13 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
       key: const Key('response-input-number'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Enter a numeric value',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-        ),
-        const SizedBox(height: 12),
+        if (!hosted) ...[
+          const Text(
+            'Enter a numeric value',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          ),
+          const SizedBox(height: 12),
+        ],
         TextField(
           key: const Key('ohpp.detail.number-field'),
           controller: _textController,
@@ -743,7 +762,13 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
             signed: true,
             decimal: true,
           ),
-          decoration: const InputDecoration(hintText: 'Enter number...'),
+          decoration:
+              hosted
+                  ? const InputDecoration(
+                    labelText: 'Enter a number',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                  )
+                  : const InputDecoration(hintText: 'Enter number...'),
           onChanged: (_) => setState(() {}),
         ),
       ],
@@ -805,7 +830,9 @@ class _RequestDetailSheetState extends State<RequestDetailSheet> {
               ),
             ),
             const Text(
-              'Choose your local time. Review the UTC time before sending.',
+              hosted
+                  ? 'Choose a time in your time zone. You’ll review it in UTC before sending.'
+                  : 'Choose your local time. Review the UTC time before sending.',
             ),
           ],
         ),

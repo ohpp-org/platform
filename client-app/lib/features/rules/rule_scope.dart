@@ -1,3 +1,5 @@
+import 'package:ohpp_client/core/edition.dart';
+
 /// Keep the provider's exact option label, including whitespace. An option
 /// key by itself cannot tell us which meaning the account holder accepted.
 class RuleScope {
@@ -28,7 +30,11 @@ class RuleScope {
     final key = rule['autoRespondOption'];
     final scope = category != null ? '$service · $category' : service;
     if (device) {
-      return '$scope\nEnrolled iPhone and Face ID required. Without that phone, questions can go unanswered. Turning this off won’t release earlier questions.';
+      const requirement =
+          hosted
+              ? 'A linked iPhone and Face ID are required. Without that iPhone, questions may go unanswered. Turning this off won’t change earlier questions.'
+              : 'Enrolled iPhone and Face ID required. Without that phone, questions can go unanswered. Turning this off won’t release earlier questions.';
+      return '$scope\n$requirement';
     }
     if (managed) {
       if (!automatic ||
@@ -40,9 +46,17 @@ class RuleScope {
           conditions.length != 2 ||
           rule['authLevel'] != 'none' ||
           (rule['autoRespondValue'] ?? '') != '') {
-        return '$scope\nChoose again in Portal before relying on this choice.${key == null ? '' : ' Saved key · $key'}';
+        const warning =
+            hosted
+                ? 'Choose again in Saved choices on the web before relying on this rule.'
+                : 'Choose again in Portal before relying on this choice.';
+        return '$scope\n$warning${key == null ? '' : ' Saved key · $key'}';
       }
-      return '$scope\nAutomatic answer “$label” · key $key\nOnly for future eligible questions while enabled. The key and label must match. The question itself can change.';
+      const eligibility =
+          hosted
+              ? 'While on, this rule answers eligible future questions when both the option key and label match. The question itself can change.'
+              : 'Only for future eligible questions while enabled. The key and label must match. The question itself can change.';
+      return '$scope\nAutomatic answer “$label” · key $key\n$eligibility';
     }
     return [
       'For $service',

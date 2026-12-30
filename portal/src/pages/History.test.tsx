@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { setTokens } from '../auth/token'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
@@ -61,7 +62,7 @@ describe('History', () => {
 
     expect(container.querySelectorAll('.animate-pulse')).not.toHaveLength(0)
     await act(async () => resolveHistory({ items: [], totalCount: 0, page: 1, pageSize: 20 }))
-    expect(await screen.findByText('No participation records yet')).toBeInTheDocument()
+    expect(await screen.findByText(branded ? 'No questions yet' : 'No participation records yet')).toBeInTheDocument()
   })
 
   it('History_RendersErrorState', async () => {
@@ -80,13 +81,13 @@ describe('History', () => {
   it('History_RendersEmptyAndPopulatedStates', async () => {
     getHistory.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 20 })
     const view = renderHistory()
-    expect(await screen.findByText('No participation records yet')).toBeInTheDocument()
+    expect(await screen.findByText(branded ? 'No questions yet' : 'No participation records yet')).toBeInTheDocument()
 
     view.unmount()
     getHistory.mockResolvedValue({ items: [entry('first')], totalCount: 1, page: 1, pageSize: 20 })
     renderHistory()
     expect(await screen.findByText('Action first')).toBeInTheDocument()
-    expect(screen.getByText('Bank (bank.test) · Select · test')).toBeInTheDocument()
+    expect(screen.getByText(branded ? 'Bank (bank.test) · test' : 'Bank (bank.test) · Select · test')).toBeInTheDocument()
   })
 
   it('shows how each resolved request was answered without guessing unknown methods', async () => {
@@ -97,7 +98,9 @@ describe('History', () => {
 
     await screen.findByText('Action 0')
     const badges = screen.getAllByTestId(/^ohpp\.history\.method\./)
-    expect(badges.map(badge => badge.textContent)).toEqual([
+    expect(badges.map(badge => badge.textContent)).toEqual(branded ? [
+      'Automatic reply', 'Answered by a delegate', 'Direct reply in a browser', 'Direct reply on a device',
+    ] : [
       'Automatic rule', 'Delegated', 'Direct (browser)', 'Direct (device)',
     ])
   })
@@ -119,13 +122,14 @@ describe('History', () => {
     renderHistory()
     for (const row of rows) {
       const card = await screen.findByTestId(`ohpp.history.card.${row.requestId}`)
-      const open = within(card).getByText('View this answer')
+      const open = within(card).getByText(branded ? 'View record' : 'View this answer')
       await user.click(open)
       const dialog = within(screen.getByRole('dialog'))
       expect(await dialog.findByText(row.answerSummary)).toBeVisible()
       expect(dialog.getByText(row.requestId)).toBeVisible()
       expect(dialog.getByText('bank.test')).toBeVisible()
-      expect(dialog.getByText('localhost')).toBeVisible()
+      const provider = branded ? 'Saysoh' : import.meta.env.VITE_PROVIDER_NAME?.trim() || window.location.host
+      expect(dialog.getByText(provider)).toBeVisible()
       expect(detail).toHaveBeenLastCalledWith(row.requestId)
       expect(document.body).not.toHaveTextContent('signed evidence')
       await user.click(dialog.getByText('Show evidence'))
@@ -144,7 +148,7 @@ describe('History', () => {
     detail.mockReturnValue(new Promise(resolve => { finish = resolve }))
     const user = userEvent.setup()
     renderHistory()
-    await user.click(await screen.findByText('View this answer'))
+    await user.click(await screen.findByText(branded ? 'View record' : 'View this answer'))
     if (mismatch === 'session') setTokens('new-login', 'refresh')
     await act(async () => finish(mismatch === 'missing' ? undefined! : {
       ...row, [mismatch]: 'different', answerSummary: 'Wrong answer',
@@ -160,7 +164,7 @@ describe('History', () => {
       getHistory.mockResolvedValue({ items: [row], totalCount: 1, page: 1, pageSize: 20 })
       detail.mockResolvedValue(row)
       renderHistory()
-      await userEvent.click(await screen.findByText('View this answer'))
+      await userEvent.click(await screen.findByText(branded ? 'View record' : 'View this answer'))
       const dialog = within(screen.getByRole('dialog'))
       expect(await dialog.findByText('Answer details unavailable here.')).toBeVisible()
       expect(dialog.queryByText('Show evidence')).toBeNull()
@@ -185,6 +189,7 @@ describe('History', () => {
 
     await user.clear(screen.getByRole('searchbox'))
     await user.selectOptions(screen.getByRole('combobox'), 'Resolved')
+    expect(screen.getByRole('combobox')).toHaveDisplayValue(branded ? 'Answered' : 'Resolved')
     await waitFor(() => expect(screen.queryByText('Action second')).not.toBeInTheDocument())
   })
 
