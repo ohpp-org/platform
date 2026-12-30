@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ohpp_client/core/edition.dart';
 import 'package:ohpp_client/shared/providers/history_provider.dart';
 
 import 'receipt.dart';
@@ -199,7 +200,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
           const SizedBox(width: 8),
           _FilterChip(
             key: const Key('history-filter-resolved'),
-            label: 'Resolved',
+            label: hosted ? 'Answered' : 'Resolved',
             selected: _statusFilter == 'resolved',
             onSelected: () => setState(() => _statusFilter = 'resolved'),
           ),
@@ -254,11 +255,13 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                 Text(
                   state.entries.isEmpty
                       ? 'No history yet'
+                      : hosted
+                      ? 'No matches in the records loaded so far'
                       : 'No matches in loaded history',
                   style: Theme.of(context).textTheme.titleLarge,
                   textAlign: TextAlign.center,
                 ),
-                if (state.entries.isEmpty)
+                if (!hosted && state.entries.isEmpty)
                   const Text(
                     'Open an answered question here to check its record.',
                     textAlign: TextAlign.center,

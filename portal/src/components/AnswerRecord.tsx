@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useEffect, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { api, type HistoryEntry } from '../api/client'
@@ -39,10 +40,10 @@ export async function readRecord(scope: string, { requestId, appId, appRegistrat
 }
 
 const methodLabels = new Map([
-  ['AutoApproved', 'Automatic rule'],
-  ['Delegated', 'Delegated'],
-  ['WebApproval', 'Direct (browser)'],
-  ['Device', 'Direct (device)'],
+  ['AutoApproved', branded ? 'Automatic reply' : 'Automatic rule'],
+  ['Delegated', branded ? 'Answered by a delegate' : 'Delegated'],
+  ['WebApproval', branded ? 'Direct reply in a browser' : 'Direct (browser)'],
+  ['Device', branded ? 'Direct reply on a device' : 'Direct (device)'],
 ])
 
 export function RecordedAnswer({ entry }: { entry: Receipt }) {
@@ -68,7 +69,7 @@ type RecordProps = { scope: string; reference: ReferenceKey }
 export function ViewAnswer({ scope, reference }: RecordProps) {
   return (
     <Dialog.Root>
-      <Dialog.Trigger className={secondary} data-testid={`ohpp.record.open.${reference.requestId}`}>View this answer</Dialog.Trigger>
+      <Dialog.Trigger className={secondary} data-testid={`ohpp.record.open.${reference.requestId}`}>{branded ? 'View record' : 'View this answer'}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-slate-950/60" />
         <Dialog.Content className="panel fixed left-1/2 top-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 space-y-4 overflow-y-auto">
@@ -76,7 +77,7 @@ export function ViewAnswer({ scope, reference }: RecordProps) {
             <Dialog.Title className="text-xl font-bold">Answer record</Dialog.Title>
             <Dialog.Close className={secondary}>Close</Dialog.Close>
           </div>
-          <Dialog.Description className={muted}>Your provider’s record for this question</Dialog.Description>
+          <Dialog.Description className={muted}>{branded ? 'What Saysoh recorded for this question' : 'Your provider’s record for this question'}</Dialog.Description>
           <Reference id={reference.requestId} />
           <RecordDetail scope={scope} reference={reference} />
         </Dialog.Content>
@@ -112,7 +113,7 @@ function RecordDetail({ scope, reference }: RecordProps) {
     <div className="space-y-4">
       <dl className="grid gap-3 sm:grid-cols-2">
         <div><dt>Asked by</dt><dd><bdi>{record.appId}</bdi></dd></div>
-        <div><dt>Provider</dt><dd><bdi>{providerName}</bdi></dd></div>
+        <div><dt>{branded ? 'Recorded by' : 'Provider'}</dt><dd><bdi>{providerName}</bdi></dd></div>
       </dl>
       <h3 className="text-lg font-semibold"><bdi>{record.actionSummary}</bdi></h3>
       <RecordedAnswer entry={record} />
@@ -122,7 +123,11 @@ function RecordDetail({ scope, reference }: RecordProps) {
           <button type="button" className={`py-3 ${link}`} aria-expanded={showProof}
             onClick={() => setShowProof(!showProof)}>{showProof ? 'Hide' : 'Show'} evidence</button>
           {showProof && <>
-            <p className={muted}>This is the provider’s signed record. This page doesn’t verify the signature or who was present.</p>
+            <p className={muted}>
+              {branded
+                ? 'Saysoh signed this record. This page doesn’t check the signature. A signature can’t tell you who was there.'
+                : 'This is the provider’s signed record. This page doesn’t verify the signature or who was present.'}
+            </p>
             <pre dir="ltr" className="mt-2 whitespace-pre-wrap break-all text-xs">{proof}</pre>
           </>}
         </div>

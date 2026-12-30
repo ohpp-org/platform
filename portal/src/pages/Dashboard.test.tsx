@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -23,7 +24,7 @@ describe('Dashboard', () => {
 
     const message = await screen.findByTestId('ohpp.errorstate.message')
     expect(message).toBeVisible()
-    expect(message).toHaveTextContent('Failed to load dashboard.')
+    expect(message).toHaveTextContent(branded ? 'We couldn’t load your home page.' : 'Failed to load dashboard.')
     const retry = screen.getByTestId('ohpp.errorstate.retry')
     expect(retry).toBeVisible()
     expect(get).toHaveBeenNthCalledWith(1, '/api/users/me/summary')

@@ -1,0 +1,4 @@
+CLIENT_NAME = Participation
+CLIENT_ICON = AppIcon
+CAMERA_USAGE = $(CLIENT_NAME) uses the camera to scan a service’s QR code so you can review the connection before sharing anything.
+FACE_ID_USAGE = $(CLIENT_NAME) uses Face ID on this iPhone to unlock the signing key for questions that require it.

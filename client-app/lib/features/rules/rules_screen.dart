@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ohpp_client/core/edition.dart';
 import 'package:ohpp_client/shared/providers/rules_provider.dart';
 
 import 'rule_scope.dart';
@@ -17,7 +18,9 @@ class RulesScreen extends ConsumerStatefulWidget {
 
 class _RulesScreenState extends ConsumerState<RulesScreen> {
   static const _portalGuidance =
-      'Manage saved choices in your provider’s Portal → Questions → Saved choices.';
+      hosted
+          ? 'On the web, open Questions, then Saved choices to change or turn off these rules.'
+          : 'Manage saved choices in your provider’s Portal → Questions → Saved choices.';
 
   bool _requestedRules = false;
   bool _saving = false;
@@ -93,7 +96,9 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
           Text('No rules yet', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           const Text(
-            'Answer questions yourself by default. Use your provider’s Portal to set automatic answers or require an enrolled iPhone.',
+            hosted
+                ? 'You answer by default. To set automatic replies or require a linked iPhone, open Saved choices in Questions on the web.'
+                : 'Answer questions yourself by default. Use your provider’s Portal to set automatic answers or require an enrolled iPhone.',
             textAlign: TextAlign.center,
           ),
         ],
@@ -102,11 +107,20 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
   }
 
   Widget _buildList(RulesState state) {
+    final showGuidance =
+        hosted && state.rules.any((rule) => RuleScope(rule).managed);
     return ListView.builder(
       key: const Key('rules-list'),
-      itemCount: state.rules.length,
+      itemCount: state.rules.length + (showGuidance ? 1 : 0),
       padding: const EdgeInsets.only(top: 8, bottom: 100),
-      itemBuilder: (context, index) {
+      itemBuilder: (context, position) {
+        if (showGuidance && position == 0) {
+          return const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Text(_portalGuidance),
+          );
+        }
+        final index = showGuidance ? position - 1 : position;
         final rule = state.rules[index];
         final key = Key('rule-card-$index');
         final scope = RuleScope(rule);
@@ -118,7 +132,9 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
             child: ListTile(
               title: Text(rule['name'] as String? ?? 'Unnamed rule'),
               subtitle: Text(
-                '$status · ${scope.description}\n$_portalGuidance',
+                hosted
+                    ? '$status · ${scope.description}'
+                    : '$status · ${scope.description}\n$_portalGuidance',
               ),
             ),
           );
@@ -173,8 +189,16 @@ class _RulesScreenState extends ConsumerState<RulesScreen> {
           (ctx) => AlertDialog(
             key: const Key('rule-delete-confirm'),
             scrollable: true,
-            title: const Text('Delete rule?'),
-            content: Text('Are you sure you want to delete "${rule['name']}"?'),
+            title:
+                hosted
+                    ? Text('Delete “${rule['name']}”?')
+                    : const Text('Delete rule?'),
+            content:
+                hosted
+                    ? null
+                    : Text(
+                      'Are you sure you want to delete "${rule['name']}"?',
+                    ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -257,7 +281,7 @@ class _RuleCard extends StatelessWidget {
                       ),
                     ),
                     Semantics(
-                      label: 'Enable $name',
+                      label: hosted ? name : 'Enable $name',
                       child: Switch(
                         key: Key('rule-toggle-$index'),
                         value: enabled,

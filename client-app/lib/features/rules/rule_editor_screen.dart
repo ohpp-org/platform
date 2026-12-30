@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ohpp_client/core/edition.dart';
 
 import 'rule_scope.dart';
 
@@ -108,7 +109,9 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const Text(
-                'All conditions must match. With no conditions, this covers every question in scope. A matching rule can prevent a lower priority automatic answer.',
+                hosted
+                    ? 'All conditions must match. Leave them empty to include every question covered above. This rule can block a lower-priority automatic reply.'
+                    : 'All conditions must match. With no conditions, this covers every question in scope. A matching rule can prevent a lower priority automatic answer.',
               ),
               const SizedBox(height: 16),
               _buildConditionsSection(),
@@ -117,7 +120,9 @@ class _RuleEditorScreenState extends State<RuleEditorScreen> {
             ],
             const Divider(height: 32),
             const Text(
-              'Manage automatic answers and iPhone requirements in your provider’s Portal. This editor can’t turn off required device checks.',
+              hosted
+                  ? 'Manage automatic replies and iPhone requirements in Saved choices on the web. You can’t turn off required checks here.'
+                  : 'Manage automatic answers and iPhone requirements in your provider’s Portal. This editor can’t turn off required device checks.',
             ),
           ],
         ),
@@ -233,7 +238,7 @@ class _ConditionEditorSheetState extends State<_ConditionEditorSheet> {
   static const _fields = [
     'Summary',
     'Category',
-    'App ID',
+    hosted ? 'Service address' : 'App ID',
     'Type',
     'Description',
   ];
@@ -288,10 +293,15 @@ class _ConditionEditorSheetState extends State<_ConditionEditorSheet> {
             key: const Key('condition-operator-dropdown'),
             initialValue: _operator,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Operator'),
+            decoration: const InputDecoration(
+              labelText: hosted ? 'Comparison' : 'Operator',
+            ),
             items: const [
               DropdownMenuItem(value: 'equals', child: Text('Equals')),
-              DropdownMenuItem(value: 'notEquals', child: Text('Not equals')),
+              DropdownMenuItem(
+                value: 'notEquals',
+                child: Text(hosted ? 'Doesn’t equal' : 'Not equals'),
+              ),
               DropdownMenuItem(value: 'contains', child: Text('Contains')),
             ],
             onChanged: (val) => setState(() => _operator = val!),

@@ -1,17 +1,16 @@
+import 'package:ohpp_client/core/edition.dart';
 import 'package:ohpp_client/shared/models/enums.dart';
 
 /// Result of a biometric authentication attempt.
-enum AuthResult {
-  success,
-  cancelled,
-  lockedOut,
-  unavailable,
-}
+enum AuthResult { success, cancelled, lockedOut, unavailable }
 
 /// Interface for platform biometric authentication.
 /// Wrapped to allow testing without actual hardware.
 abstract class BiometricProvider {
-  Future<bool> authenticate({required String reason, required bool biometricOnly});
+  Future<bool> authenticate({
+    required String reason,
+    required bool biometricOnly,
+  });
   Future<bool> isBiometricAvailable();
   Future<bool> isDeviceSupported();
 }
@@ -20,13 +19,17 @@ abstract class BiometricProvider {
 class BiometricService {
   final BiometricProvider _provider;
 
-  BiometricService({required BiometricProvider provider}) : _provider = provider;
+  BiometricService({required BiometricProvider provider})
+    : _provider = provider;
 
   /// Authenticate the user at the specified level.
   /// Returns immediately for AuthLevel.none.
   Future<AuthResult> authenticate({
     required AuthLevel level,
-    String reason = 'Authenticate to sign your response',
+    String reason =
+        hosted
+            ? 'Confirm to sign your answer'
+            : 'Authenticate to sign your response',
   }) async {
     switch (level) {
       case AuthLevel.none:
@@ -65,7 +68,10 @@ class BiometricService {
     return methods;
   }
 
-  Future<AuthResult> _doAuth({required String reason, required bool biometricOnly}) async {
+  Future<AuthResult> _doAuth({
+    required String reason,
+    required bool biometricOnly,
+  }) async {
     try {
       final success = await _provider.authenticate(
         reason: reason,

@@ -121,7 +121,9 @@ Future<void> main() async {
           body: SafeArea(
             child: Center(
               child: Text(
-                'Provider configuration unavailable. Contact your operator.',
+                hosted
+                    ? 'Saysoh can’t start because its settings are missing or invalid.'
+                    : 'Provider configuration unavailable. Contact your operator.',
               ),
             ),
           ),
@@ -192,7 +194,9 @@ Future<void> main() async {
           body: SafeArea(
             child: Center(
               child: Text(
-                'Couldn’t read this phone’s provider. Unlock your phone and reopen the app.',
+                hosted
+                    ? 'Saysoh couldn’t load its settings. Unlock your phone and reopen the app.'
+                    : 'Couldn’t read this phone’s provider. Unlock your phone and reopen the app.',
               ),
             ),
           ),

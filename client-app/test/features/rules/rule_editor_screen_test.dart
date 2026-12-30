@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/rules/rule_editor_screen.dart';
 
 void main() {
@@ -107,7 +108,10 @@ void main() {
     ) async {
       await tester.pumpWidget(buildEditor());
       expect(find.byKey(const Key('rule-auto-respond-toggle')), findsNothing);
-      expect(find.textContaining('Portal'), findsOneWidget);
+      expect(
+        find.textContaining(hosted ? 'Saved choices on the web' : 'Portal'),
+        findsOneWidget,
+      );
       expect(find.textContaining('all services'), findsOneWidget);
     });
 

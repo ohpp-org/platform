@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:ohpp_client/shared/providers/auth_provider.dart';
 
-const hosted = String.fromEnvironment('APP_BRAND') == 'saysoh';
+import '../edition.dart';
+
+export '../edition.dart' show hosted;
+
 const productName = hosted ? 'Saysoh' : 'Participation';
 
 class Operator extends InheritedWidget {
@@ -23,7 +26,6 @@ class Operator extends InheritedWidget {
 }
 
 String providerLabel(BuildContext context) {
-  if (hosted) return 'Saysoh · $providerOrigin';
   final address = Operator.of(context)?.origin ?? providerOrigin;
   if (address != providerOrigin) return address;
   const name = String.fromEnvironment('PROVIDER_NAME');
@@ -80,7 +82,7 @@ class AboutProvider extends StatelessWidget {
     alignment: WrapAlignment.spaceBetween,
     crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      if (showAddress)
+      if (!hosted && showAddress)
         Text(
           'Provider · ${providerLabel(context)}',
           style: Theme.of(context).textTheme.bodySmall,
@@ -94,10 +96,14 @@ class AboutProvider extends StatelessWidget {
                     scrollable: true,
                     title: const Brand(),
                     content: Text(
-                      'Your provider is ${providerLabel(context)}.\n\n'
-                      'The Open Human Participation Protocol (OHPP) lets services ask questions through compatible providers. '
-                      '${hosted ? 'This app connects only to Saysoh. You can link many services here.' : 'You can choose another provider and link your services there.'}\n\n'
-                      'Your provider records replies. Each service decides what happens next. OHPP does not operate this app or certify your provider.',
+                      hosted
+                          ? 'Saysoh uses the Open Human Participation Protocol (OHPP) so different services can ask you questions in one app. This app connects only to Saysoh.\n\n'
+                              'Saysoh records replies. Each service decides what happens next. OHPP is an open standard. It doesn’t run or certify Saysoh.\n\n'
+                              'Saysoh server · $providerOrigin'
+                          : 'Your provider is ${providerLabel(context)}.\n\n'
+                              'The Open Human Participation Protocol (OHPP) lets services ask questions through compatible providers. '
+                              'You can choose another provider and link your services there.\n\n'
+                              'Your provider records replies. Each service decides what happens next. OHPP does not operate this app or certify your provider.',
                     ),
                     actions: [
                       TextButton(

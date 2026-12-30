@@ -189,7 +189,12 @@ private final class KeyOperation {
             return
         }
 
-        context.evaluatePolicy(policy, localizedReason: "Confirm your response with Face ID") { success, error in
+        #if SAYSOH
+        let reason = "Confirm your answer with Face ID"
+        #else
+        let reason = "Confirm your response with Face ID"
+        #endif
+        context.evaluatePolicy(policy, localizedReason: reason) { success, error in
             DispatchQueue.main.async {
                 defer { context.invalidate() }
                 guard success, UIApplication.shared.applicationState != .background else {

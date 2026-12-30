@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { client } from '../api/client'
@@ -18,7 +19,7 @@ function Scope({ appId, category }: { appId: string; category: string }) {
   return (
     <dl className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
       <div className="min-w-0">
-        <dt className="text-xs text-gray-600 dark:text-slate-400">App ID</dt>
+        <dt className="text-xs text-gray-600 dark:text-slate-400">{branded ? 'Service' : 'App ID'}</dt>
         <dd className="break-all font-mono">{appId}</dd>
       </div>
       <div className="min-w-0">
@@ -56,7 +57,7 @@ export function SaveChoiceForm({
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: rulesKey })
-      toast('Choice saved.', 'success')
+      toast(branded ? 'Rule saved for future questions.' : 'Choice saved.', 'success')
       closeForm()
     },
   })
@@ -100,10 +101,12 @@ export function SaveChoiceForm({
           }}
         >
           <fieldset disabled={save.isPending} className="min-w-0 space-y-3 rounded-xl bg-slate-50 p-4 dark:bg-slate-900/40">
-            <h3 className="font-medium">Save a choice for this app and category</h3>
+            {!branded && <h3 className="font-medium">Save a choice for this app and category</h3>}
             <Scope appId={appId} category={category} />
             <p className="text-sm text-gray-600 dark:text-slate-400">
-              Applies to future questions from this service in this exact category until you disable or remove it. Answer this question separately.
+              {branded
+                ? 'This rule applies only to future questions from this service in this category until you disable or remove it. Answer this question separately.'
+                : 'Applies to future questions from this service in this exact category until you disable or remove it. Answer this question separately.'}
             </p>
             <label className="block text-sm font-medium">
               For future requests
@@ -141,14 +144,18 @@ export function SaveChoiceForm({
                 </label>
                 <p className="text-sm text-gray-600 dark:text-slate-400">
                   {option && <>Automatically send <strong className="whitespace-pre-wrap">{option.label}</strong> (key <code>{option.key}</code>). </>}
-                  Both the label and key must match. Other details can change. Earlier rules and device requirements can take precedence.
+                  {branded
+                    ? 'Saysoh can send this answer without asking you again. The answer text and key must both match, even if the question changes. Earlier rules or device requirements may override this choice.'
+                    : 'Both the label and key must match. Other details can change. Earlier rules and device requirements can take precedence.'}
                 </p>
                 {tooLong && <p role="alert">The rule description or answer label is too long to save. Choose another answer or respond directly.</p>}
               </>
             )}
             {mode === requiredDevice && (
               <p className="text-sm text-gray-600 dark:text-slate-400">
-                Without an enrolled device, future questions in this scope will stay unanswered. Turning this off later won’t release a question that already needs a device.
+                {branded
+                  ? 'These questions require a registered device. Without one, they’ll go unanswered. Turning this rule off won’t unlock questions that already need a device.'
+                  : 'Without an enrolled device, future questions in this scope will stay unanswered. Turning this off later won’t release a question that already needs a device.'}
               </p>
             )}
             <label className="flex items-start gap-2 text-sm">
@@ -160,7 +167,9 @@ export function SaveChoiceForm({
                 disabled={acknowledgement === undefined}
                 onChange={(event) => setAcknowledgedOption(event.target.checked ? acknowledgement ?? null : null)}
               />
-              I want this choice to apply to future requests in the app and category shown above.
+              {branded
+                ? 'Apply this rule to future questions from this service in this category.'
+                : 'I want this choice to apply to future requests in the app and category shown above.'}
             </label>
             {save.isError && <p className="text-sm text-red-700 dark:text-red-300" role="alert">Could not confirm the save. Check Saved choices before trying again.</p>}
             <div className="flex flex-wrap gap-2">
@@ -183,7 +192,7 @@ export function SaveChoiceForm({
           data-testid={`ohpp.pending.choice.open.${requestId}`}
           onClick={() => setOpen(true)}
         >
-          Save a choice for next time
+          {branded ? 'Set a rule for future questions' : 'Save a choice for next time'}
         </button>
       )}
     </div>
@@ -245,7 +254,7 @@ export function SavedChoices() {
       if (!response.ok) throw new Error('Could not update choice')
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: rulesKey }),
-    onError: () => toast('Could not update your saved choice. Try again.', 'error'),
+    onError: () => toast(branded ? 'We couldn’t confirm the change. Reopen Questions and check Saved choices before trying again.' : 'Could not update your saved choice. Try again.', 'error'),
   })
 
   const choices = rules.data?.map(readChoice).filter((choice) => choice !== null) ?? []
@@ -268,7 +277,9 @@ export function SavedChoices() {
       )}
       {rules.isSuccess && choices.length === 0 && (
         <p className="mt-2 text-sm text-gray-600 dark:text-slate-400">
-          No saved choices. You can set one when a service asks you to choose one answer in a category.
+          {branded
+            ? 'No saved choices here yet.'
+            : 'No saved choices. You can set one when a service asks you to choose one answer in a category.'}
         </p>
       )}
       {choices.length > 0 && (
@@ -292,7 +303,11 @@ export function SavedChoices() {
                   </span>
                 </div>
                 {choice.autoRespondEnabled && !choice.optionLabel && (
-                  <p className="text-sm">No label recorded. Remove this rule and give fresh consent on a new question.</p>
+                  <p className="text-sm">
+                    {branded
+                      ? 'The answer text is missing. Remove this rule and set it up again when the service asks a new question.'
+                      : 'No label recorded. Remove this rule and give fresh consent on a new question.'}
+                  </p>
                 )}
                 <Scope appId={choice.appId} category={choice.category} />
               </div>
@@ -327,7 +342,9 @@ export function SavedChoices() {
           open
           onOpenChange={(open) => { if (!open) setRemoval(null) }}
           title="Remove saved choice?"
-          description={`Remove this choice for app ${removal.appId} and category ${removal.category} from your saved choices.`}
+          description={branded
+            ? `This stops the rule for ${removal.appId} in ${removal.category}. Other rules may still apply.`
+            : `Remove this choice for app ${removal.appId} and category ${removal.category} from your saved choices.`}
           confirmLabel="Remove choice"
           variant="danger"
           onConfirm={() => change.mutate({ choice: removal, remove: true })}

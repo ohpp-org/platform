@@ -20,7 +20,10 @@ class PhoneSetup extends ConsumerWidget {
     final failed = activationFailed || session.state == AuthState.checkFailed;
     final reason = switch (session.state) {
       AuthState.confirmReturn => 'Reconnect this $phone?',
-      AuthState.revoked => 'Access for this $phone was revoked.',
+      AuthState.revoked =>
+        hosted
+            ? 'Access for this $phone was removed.'
+            : 'Access for this $phone was revoked.',
       AuthState.changed =>
         'The signing key for this $phone is missing or has changed.',
       _ => null,
@@ -52,7 +55,9 @@ class PhoneSetup extends ConsumerWidget {
                     ),
                   ] else ...[
                     Text(
-                      'Signed in as ${session.email ?? ''} · ${providerLabel(context)}',
+                      hosted
+                          ? 'Signed in as ${session.email ?? ''}'
+                          : 'Signed in as ${session.email ?? ''} · ${providerLabel(context)}',
                     ),
                     const SizedBox(height: 12),
                     if (checking || failed) ...[
@@ -61,6 +66,8 @@ class PhoneSetup extends ConsumerWidget {
                             ? 'Checking this $phone…'
                             : activationFailed
                             ? 'Setup didn’t finish. Check that this $phone supports a hardware key and has biometrics turned on.'
+                            : hosted
+                            ? 'Couldn’t check this $phone. Check your connection and try again.'
                             : 'Couldn’t check this $phone. Check your connection and device key. If the problem continues, contact your provider.',
                         style: theme.textTheme.headlineMedium,
                       ),
@@ -96,7 +103,9 @@ class PhoneSetup extends ConsumerWidget {
                             ),
                             const SizedBox(height: 8),
                             const Text(
-                              'While a phone with a signing key is linked to this account, you can manage it in your browser, but you can’t reply or assign questions on the web. Signing out here won’t remove a linked phone.',
+                              hosted
+                                  ? 'While a phone with a signing key is linked, you can manage your account on the web, but can’t answer or assign questions there. Signing out leaves it linked.'
+                                  : 'While a phone with a signing key is linked to this account, you can manage it in your browser, but you can’t reply or assign questions on the web. Signing out here won’t remove a linked phone.',
                             ),
                             const SizedBox(height: 12),
                             const Text(
@@ -107,14 +116,33 @@ class PhoneSetup extends ConsumerWidget {
                       ),
                       const SizedBox(height: 18),
                       if (returning)
-                        const Text(
-                          'Your provider will check this installation and its public key against your account. An exact match renews access. You can cancel before sharing them.',
-                        ),
+                        if (hosted) ...[
+                          const Text(
+                            'Reconnect lets Saysoh check this phone against your account. Choose Not now to sign out without sharing.',
+                          ),
+                          const SizedBox(height: 12),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              'Details',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'Saysoh checks this app’s installation ID and public key. Both must match to restore access.',
+                          ),
+                        ] else
+                          const Text(
+                            'Your provider will check this installation and its public key against your account. An exact match renews access. You can cancel before sharing them.',
+                          ),
                       if (repair)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 16),
                           child: Text(
-                            'Check your connection and retry setup. If it still fails, sign out and sign in again or contact your provider. Check Devices on the web before assuming browser replies are available.',
+                            hosted
+                                ? 'Check your connection and try setup again. If it still fails, sign out and back in. Check Devices on the web before trying to answer there.'
+                                : 'Check your connection and retry setup. If it still fails, sign out and sign in again or contact your provider. Check Devices on the web before assuming browser replies are available.',
                             style: TextStyle(color: theme.colorScheme.error),
                           ),
                         ),

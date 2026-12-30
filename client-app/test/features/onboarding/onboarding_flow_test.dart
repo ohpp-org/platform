@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/onboarding/onboarding_flow.dart';
 import 'package:ohpp_client/shared/providers/telemetry_provider.dart';
 
@@ -43,6 +44,24 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('welcome-illustration')), findsOneWidget);
+        expect(
+          find.text(
+            hosted
+                ? 'Your say on the new internet.'
+                : 'Questions from services you connect.',
+          ),
+          findsOneWidget,
+        );
+        if (hosted) {
+          expect(
+            find.textContaining('Which day works for delivery?'),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('even when AI does the shopping.'),
+            findsOneWidget,
+          );
+        }
       },
     );
 

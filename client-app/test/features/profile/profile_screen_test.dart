@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/profile/profile_screen.dart';
 
 import '../../support/phone_golden.dart';
@@ -57,11 +58,17 @@ void main() {
       expect(find.text('issuer-subject'), findsNothing);
     });
 
-    testWidgets('Profile_ShowsResolverUrl', (tester) async {
+    testWidgets('Only the reference account shows a provider address inline', (
+      tester,
+    ) async {
       await tester.pumpWidget(buildProfile());
       await tester.pumpAndSettle();
 
-      expect(find.text('https://resolver.ohpp.dev'), findsOneWidget);
+      expect(
+        find.text('https://resolver.ohpp.dev'),
+        hosted ? findsNothing : findsOneWidget,
+      );
+      expect(find.text('About $productName'), findsOneWidget);
     });
 
     testWidgets('Profile_ShowsDeviceList', (tester) async {

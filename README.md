@@ -43,7 +43,7 @@ These optional values are public. Pass them as environment variables when runnin
 | --- | --- |
 | `VITE_PORTAL_BRAND` | Only `saysoh` selects the Saysoh name, artwork and icon. |
 | `VITE_PROVIDER_NAME` | Neutral edition operator’s public name. Defaults to the Portal host. For Saysoh, omit this setting or use `Saysoh`. The requester’s domain appears separately. |
-| `VITE_RECOVERY_URL` | Optional public HTTPS support page for providers without email recovery. Portal opens it without sending a referrer or adding account or invitation data. With no valid URL, people see instructions for contacting the provider. |
+| `VITE_RECOVERY_URL` | Optional public HTTPS support page for providers without email recovery. Portal opens it without sending a referrer or adding account or invitation data. Without a valid URL, the neutral Portal suggests contacting the provider. Saysoh reminds people to use only trusted recovery links. |
 
 ### Account sessions
 

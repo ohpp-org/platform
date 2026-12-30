@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/rules/rules_screen.dart';
 import 'package:ohpp_client/shared/providers/rules_provider.dart';
 
@@ -149,8 +150,12 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Portal → Questions → Saved choices'),
-        findsWidgets,
+        find.textContaining(
+          hosted
+              ? 'On the web, open Questions, then Saved choices'
+              : 'Portal → Questions → Saved choices',
+        ),
+        hosted ? findsOneWidget : findsWidgets,
       );
       expect(find.text('Stale rule'), findsNothing);
       expect(find.textContaining('shop.example'), findsNWidgets(2));
@@ -188,7 +193,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('Portal → Questions → Saved choices'),
+        find.textContaining(
+          hosted
+              ? 'On the web, open Questions, then Saved choices'
+              : 'Portal → Questions → Saved choices',
+        ),
         findsOneWidget,
       );
       expect(find.text('Stale rule'), findsNothing);

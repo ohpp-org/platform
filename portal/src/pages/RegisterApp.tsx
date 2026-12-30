@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -40,10 +41,10 @@ export function RegisterApp() {
 
   return (
     <InvitationStage>
-      <p className="eyebrow">{preview ? 'Connection invitation' : 'Connected services'}</p>
+      {(!preview || !branded) && <p className="eyebrow">{preview ? 'Connection invitation' : 'Connected services'}</p>}
       <h1 className="page-title" data-testid="ohpp.registerapp.heading">
         {preview?.invitation ? <>Review <em>your invitation.</em></>
-          : result?.status === 'uncertain' ? 'Did it connect?'
+          : result?.status === 'uncertain' ? branded ? 'Check the connection' : 'Did it connect?'
           : result ? 'Service connected' : <>Connect <em>a service.</em></>}
       </h1>
       {preview?.invitation ? (
@@ -57,7 +58,7 @@ export function RegisterApp() {
         </section>
       ) : result ? (
         <section className="panel space-y-5">
-          <p role="status" data-testid="ohpp.registerapp.success"><strong><bdi>{result.domain}</bdi></strong> is connected. Return to the service to continue. Its questions will appear here when they arrive.</p>
+          <p role="status" data-testid="ohpp.registerapp.success"><strong><bdi>{result.domain}</bdi></strong> is connected. Return to the service to continue.{!branded && ' Its questions will appear here when they arrive.'}</p>
           <div className="actions">
             <Link className="primary" to="/pending" data-testid="ohpp.registerapp.questions">View questions</Link>
             <Link className="secondary" to="/apps" data-testid="ohpp.registerapp.manage">Manage connections</Link>
@@ -65,15 +66,23 @@ export function RegisterApp() {
         </section>
       ) : (
         <section className="space-y-5">
-          <p className="muted" id="link-help">Start at the service you want to connect. Choose OHPP and copy its invitation. Keep the link private.</p>
+          <p className="muted" id="link-help">
+            {branded
+              ? 'Copy the invitation link from the service you want to connect. It may call this OHPP. Keep the link private.'
+              : 'Start at the service you want to connect. Choose OHPP and copy its invitation. Keep the link private.'}
+          </p>
           <label className="field">Connection link
-            <textarea rows={4} data-testid="ohpp.registerapp.uri" value={uri} placeholder="ohpp://register?challenge=…"
+            <textarea rows={4} data-testid="ohpp.registerapp.uri" value={uri} placeholder={branded ? 'Paste the invitation link' : 'ohpp://register?challenge=…'}
               autoComplete="off" spellCheck={false} aria-describedby="link-help" aria-invalid={!!error}
               onChange={event => { setUri(event.target.value); setError(''); if (hash) finish() }} />
           </label>
           {(error || preview?.error) && <p role="alert" className="problem" data-testid="ohpp.registerapp.error">{error || preview?.error}</p>}
           <button className="primary w-full" data-testid="ohpp.registerapp.connect" disabled={!uri.trim()} onClick={review}>Review connection</button>
-          <p className="muted text-sm">You’ll see the claimed domain before your provider contacts the service.</p>
+          <p className="muted text-sm">
+            {branded
+              ? 'You can check the address before Saysoh contacts the service.'
+              : 'You’ll see the claimed domain before your provider contacts the service.'}
+          </p>
         </section>
       )}
     </InvitationStage>
@@ -182,16 +191,30 @@ function Review({ domain, payload, expiry, finish }: {
   return (
     <section className="space-y-4" data-testid="ohpp.registerapp.preview">
       <div>
-        <p className="muted text-sm">Claimed domain · not verified</p>
+        <p className="muted text-sm">{branded ? 'Unverified service address' : 'Claimed domain · not verified'}</p>
         <h2 className="text-2xl font-bold"><bdi>{domain}</bdi></h2>
       </div>
-      <p className="notice">Only connect if you started this invitation and recognise the domain. Anyone can put a domain in a link.</p>
+      <p className="notice">
+        {branded
+          ? 'This address comes from the invitation. Only connect if you requested it and recognise the address.'
+          : 'Only connect if you started this invitation and recognise the domain. Anyone can put a domain in a link.'}
+      </p>
       <dl className="facts">
-        <div><dt>Account</dt><dd className="break-words"><bdi>{account.data.email}</bdi></dd></div>
-        <div><dt>Provider</dt><dd><Provider /></dd></div>
+        <div><dt>{branded ? 'Saysoh account' : 'Account'}</dt><dd className="break-words"><bdi>{account.data.email}</bdi></dd></div>
+        {!branded && <div><dt>Provider</dt><dd><Provider /></dd></div>}
         <div><dt>Link expires</dt><dd>{new Date(expiry).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} (local time)</dd></div>
       </dl>
-      <p>Your provider checks the service, then shares your account ID, the provider’s service address and an access token. The address may differ from this site. The service can ask questions and receive your answers and how they were given.</p>
+      {branded ? (
+        <>
+          <p>Saysoh checks the service before connecting. The service can ask questions and see your answers and how you replied.</p>
+          <details>
+            <summary className="w-fit cursor-pointer py-2 font-semibold">Connection details</summary>
+            <p>Saysoh shares your account ID, its service address, a registration ID and an access token. It also returns the invitation ID and the time of connection. The service address may differ from this site.</p>
+          </details>
+        </>
+      ) : (
+        <p>Your provider checks the service, then shares your account ID, the provider’s service address and an access token. The address may differ from this site. The service can ask questions and receive your answers and how they were given.</p>
+      )}
       <p className="muted">Your sign-in email stays private. Connecting sends no answer. Disconnect later in Connected services.</p>
       {error && <p role="alert" className="problem" data-testid="ohpp.registerapp.error">{error}</p>}
       <div className="grid gap-2">

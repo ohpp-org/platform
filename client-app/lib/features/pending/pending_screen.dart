@@ -125,7 +125,9 @@ class PendingScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Questions from connected services appear here. Open Services and tap Connect to scan a QR code or paste a link.',
+                      hosted
+                          ? 'Have an invitation? Open Services and tap Connect.'
+                          : 'Questions from connected services appear here. Open Services and tap Connect to scan a QR code or paste a link.',
                       textAlign: TextAlign.center,
                     ),
                   ],
@@ -186,7 +188,11 @@ class PendingScreen extends ConsumerWidget {
               Text(request.summary, style: theme.textTheme.titleLarge),
               const SizedBox(height: 12),
               if (request.requiresDevice)
-                const Text('Enrolled iPhone and Face ID required'),
+                const Text(
+                  hosted
+                      ? 'Linked iPhone and Face ID required'
+                      : 'Enrolled iPhone and Face ID required',
+                ),
               Row(
                 children: [
                   Expanded(
@@ -374,11 +380,15 @@ class PendingScreen extends ConsumerWidget {
               Text(
                 result.queued
                     ? 'Saved on this phone. Waiting for delivery.'
+                    : hosted
+                    ? 'Answer sent to Saysoh'
                     : 'Response submitted',
               ),
               if (!result.queued)
                 const Text(
-                  'Open History for the provider’s record. Check with the service for the outcome.',
+                  hosted
+                      ? 'Check with the service to see what happens next.'
+                      : 'Open History for the provider’s record. Check with the service for the outcome.',
                 ),
             ],
           ),
@@ -449,7 +459,9 @@ class _RecordLinkState extends ConsumerState<_RecordLink> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const Text(
-              'Check the provider’s record. If you’re offline, reconnect and refresh Questions. Nothing will be sent automatically.',
+              hosted
+                  ? 'Check whether Saysoh recorded your answer. If offline, reconnect and refresh Questions. Nothing will be sent automatically.'
+                  : 'Check the provider’s record. If you’re offline, reconnect and refresh Questions. Nothing will be sent automatically.',
             ),
             Text(
               'Reference · ${widget.id}',

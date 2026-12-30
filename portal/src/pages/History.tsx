@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useState, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api } from '../api/client'
@@ -8,6 +9,7 @@ import { field, link, muted, providerName, Reference, secondary, surface, timest
 import { EmptyState } from '../components/EmptyState'
 
 const PAGE_SIZE = 20
+const answeredLabel = branded ? 'Answered' : 'Resolved'
 
 export function History() {
   const [scope] = useState(recordScope)
@@ -59,9 +61,13 @@ export function History() {
 
   return (
     <div className="mx-auto w-full max-w-3xl">
-      <p className="eyebrow mb-3"><bdi>{providerName}</bdi></p>
+      {!branded && <p className="eyebrow mb-3"><bdi>{providerName}</bdi></p>}
       <h1 className="page-title mb-4" data-testid="ohpp.history.heading">History</h1>
-      <p className={muted}>Your provider’s records. Check with each service to find out whether it received your answer and what happened next.</p>
+      <p className={muted}>
+        {branded
+          ? 'Check with the service to see if it received the answer and what happened next.'
+          : 'Your provider’s records. Check with each service to find out whether it received your answer and what happened next.'}
+      </p>
 
       {/* Search and filter bar */}
       {(data?.items.length ?? 0) > 0 && (
@@ -89,7 +95,7 @@ export function History() {
               className={field}
             >
               <option value="all">All statuses</option>
-              <option value="Resolved">Resolved</option>
+              <option value="Resolved">{answeredLabel}</option>
               <option value="Pending">Pending</option>
               <option value="Expired">Expired</option>
               <option value="Cancelled">Cancelled</option>
@@ -101,8 +107,8 @@ export function History() {
       {data?.items.length === 0 && !hasFilters && (
         <EmptyState
           icon="history"
-          title="No participation records yet"
-          description="Records from your connected services will appear here."
+          title={branded ? 'No questions yet' : 'No participation records yet'}
+          description={branded ? undefined : 'Records from your connected services will appear here.'}
         />
       )}
 
@@ -164,8 +170,8 @@ function HistoryCard({ entry, scope }: { entry: Receipt; scope: string }) {
   return (
     <article data-testid={`ohpp.history.card.${entry.requestId}`} className={surface} aria-labelledby={`receipt-${entry.id}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className={muted}><bdi>{entry.appName && entry.appName !== entry.appId ? `${entry.appName} (${entry.appId})` : entry.appId} · {entry.type}{entry.category && ` · ${entry.category}`}</bdi></p>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColor}`}>{entry.status}</span>
+        <p className={muted}><bdi>{entry.appName && entry.appName !== entry.appId ? `${entry.appName} (${entry.appId})` : entry.appId}{!branded && ` · ${entry.type}`}{entry.category && ` · ${entry.category}`}</bdi></p>
+        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusColor}`}>{entry.status === 'Resolved' ? answeredLabel : entry.status}</span>
       </div>
       <h2 id={`receipt-${entry.id}`} className="mt-3 text-2xl"><bdi>{entry.actionSummary}</bdi></h2>
       {entry.status === 'Resolved' && <>
@@ -177,7 +183,12 @@ function HistoryCard({ entry, scope }: { entry: Receipt; scope: string }) {
         <Reference id={entry.requestId} />
         <details className="text-sm">
           <summary className="w-fit cursor-pointer py-3 font-semibold">About this record</summary>
-          <p className={muted}>The provider reports how the question was answered. This page doesn’t verify signatures, identity or who was present.</p>
+          {branded && <p className={muted}>Question type · <bdi>{entry.type}</bdi></p>}
+          <p className={muted}>
+            {branded
+              ? 'Saysoh reports how the question was answered. This page doesn’t check signatures, identity or who was present.'
+              : 'The provider reports how the question was answered. This page doesn’t verify signatures, identity or who was present.'}
+          </p>
         </details>
       </div>
     </article>

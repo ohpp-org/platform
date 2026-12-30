@@ -46,18 +46,36 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Open web app'), findsOneWidget);
+    expect(
+      find.text(hosted ? 'Open Saysoh on the web' : 'Open web app'),
+      findsOneWidget,
+    );
     expect(
       find.text('Change provider'),
       hosted ? findsNothing : findsOneWidget,
     );
     if (hosted) {
-      expect(find.text('Provider · Saysoh · $providerOrigin'), findsOneWidget);
+      expect(find.text('Sign in to Saysoh'), findsOneWidget);
+      expect(find.textContaining(providerOrigin), findsNothing);
     }
     final about = find.text('About $productName');
     await tester.ensureVisible(about);
     await tester.tap(about);
     await tester.pumpAndSettle();
+    if (hosted) {
+      expect(
+        find.textContaining('Saysoh server · $providerOrigin'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Open Human Participation Protocol (OHPP)'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Each service decides what happens next.'),
+        findsOneWidget,
+      );
+    }
     expect(
       find.textContaining('choose another provider'),
       hosted ? findsNothing : findsOneWidget,

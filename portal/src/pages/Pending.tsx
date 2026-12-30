@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, client } from '../api/client'
@@ -35,7 +36,7 @@ export function Pending() {
     <div className="w-full space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="eyebrow mb-2"><bdi>{providerName}</bdi></p>
+          {!branded && <p className="eyebrow mb-2"><bdi>{providerName}</bdi></p>}
           <h1 className="page-title" data-testid="ohpp.pending.heading">Questions</h1>
         </div>
         <a href="#saved-choices" className={`py-2 text-sm ${link}`}>Saved choices</a>
@@ -165,7 +166,7 @@ function BrowserPending() {
       {!stale && visible.length === 0 && !sending && (
         <div className={`my-5 ${surface}`} data-testid="ohpp.pending.empty">
           <h2 className="text-lg font-semibold">No questions waiting</h2>
-          <p className={muted}>Questions from services you connect will appear here automatically.</p>
+          {!branded && <p className={muted}>Questions from services you connect will appear here automatically.</p>}
           <a className={`mt-3 inline-block py-2 ${link}`} href="/register-app">Connect a service</a>
         </div>
       )}
@@ -193,7 +194,7 @@ function PhoneNotice({ retry, failed }: { retry: () => void; failed: boolean }) 
   })
   return (
     <div className={`mt-5 space-y-3 ${surface}`} data-testid="ohpp.pending.disabled-notice">
-      <h2 className="text-xl font-semibold">Open the app on your enrolled phone</h2>
+      <h2 className="text-xl font-semibold">{branded ? 'Open Saysoh on your registered device' : 'Open the app on your enrolled phone'}</h2>
       {typeof summary.data?.pendingCount === 'number' && <p>{summary.data.pendingCount} waiting</p>}
       <p className={muted}>You can’t answer or assign questions here while a device with a key is connected. If you’ve lost access, ask the service for a new question after setting up a replacement.</p>
       {failed && <p role="alert">Couldn’t refresh access.</p>}
@@ -219,11 +220,13 @@ function Result({ id, scope, state, appId, delegatedToMe }: Submission & { id: s
     : status.data === 'Resolved' ? 'Already answered. Check with the service for the outcome.'
     : status.data === 'Cancelled' ? 'The question was cancelled.'
     : status.isFetching ? 'Checking the record…'
-    : 'We couldn’t confirm the result. Check History or contact the service. Don’t send again.'
+    : branded
+      ? 'We couldn’t confirm what happened. Don’t send again. Check the status or contact the service.'
+      : 'We couldn’t confirm the result. Check History or contact the service. Don’t send again.'
   return (
     <div className={`my-4 space-y-3 ${surface}`}>
       <p role="status" tabIndex={-1} ref={focusOnMount} className="font-semibold">{message}</p>
-      <p className={muted}>From <bdi>{appId}</bdi> · Provider <bdi>{providerName}</bdi></p>
+      <p className={muted}>From <bdi>{appId}</bdi>{!branded && <> · Provider <bdi>{providerName}</bdi></>}</p>
       <Reference id={id} />
       {recorded && delegatedToMe && <p className={muted}>The record is only available to the owner of this question.</p>}
       <div className="flex flex-wrap items-center gap-3">
@@ -289,14 +292,19 @@ function RequestCard({ request, state, locked, onDecision, check }: {
       <div className="space-y-4">
         {request.requiresDevice ? (
           <p className={muted} data-testid={`ohpp.pending.requires-device.${id}`}>
-            This question requires your enrolled device. If it’s no longer available, ask the service for a new question.
+            {branded
+              ? 'Open Saysoh on the device linked to this question. If you can’t use it, ask the service for a new question.'
+              : 'This question requires your enrolled device. If it’s no longer available, ask the service for a new question.'}
           </p>
         ) : <>
           {delegatedToMe && <p className={muted} data-testid={`ohpp.pending.delegated-to-me.${id}`}>Delegated to you. You can answer once and can’t pass this question on.</p>}
           {waiting && <p role="status" className="font-semibold">{state === 'sending' ? 'Sending…' : 'Assigning…'}</p>}
           {assigned || state === 'assigned' ? (
             <p role="status" data-testid={`ohpp.pending.assigned.${id}`}>
-              Assigned to delegate <bdi>{assigned}</bdi>. Waiting for their answer. You can no longer answer this question.
+              {branded
+                ? <>Waiting for <bdi>{assigned || 'your delegate'}</bdi> to answer.</>
+                : <>Assigned to delegate <bdi>{assigned}</bdi>. Waiting for their answer.</>}{' '}
+              You can no longer answer this question.
             </p>
           ) : expired && !waiting && !uncertain ? (
             <p role="status">Time ran out. Ask the service for a new question.</p>
@@ -304,17 +312,25 @@ function RequestCard({ request, state, locked, onDecision, check }: {
             <>
               {uncertain && (
                 <div className="space-y-2" role="alert">
-                  <p>We couldn’t check whether your answer or assignment arrived. Check status before sending again.</p>
+                  <p>
+                    {branded
+                      ? 'We couldn’t confirm your reply or assignment. Check the status before trying again.'
+                      : 'We couldn’t check whether your answer or assignment arrived. Check status before sending again.'}
+                  </p>
                   <button type="button" className={secondary} onClick={() => void check()}>Check status</button>
                 </div>
               )}
-              {state === 'rejected' && <p role="alert">The provider rejected this answer. Review it and try again.</p>}
+              {state === 'rejected' && <p role="alert">
+                {branded
+                  ? 'Saysoh couldn’t accept this answer. Check it and try again.'
+                  : 'The provider rejected this answer. Review it and try again.'}
+              </p>}
               <fieldset aria-labelledby={`question-${id}`} className="min-w-0" disabled={locked || uncertain}>
                 {closed ? (
                   <button type="button" className={secondary} data-testid="ohpp.pending.reopen" onClick={() => {
                     setClosed(false)
                     heading.current?.focus()
-                  }}>Answer yourself</button>
+                  }}>{branded ? 'Reopen question' : 'Answer yourself'}</button>
                 ) : (
                   <QuestionAnswer
                     key={request.masked && (locked || !!state) ? state ?? 'locked' : 'draft'}
@@ -351,7 +367,7 @@ function RequestCard({ request, state, locked, onDecision, check }: {
           <details className="text-sm">
             <summary className="w-fit cursor-pointer py-2 font-medium">Question details</summary>
             <p className={muted}>Asked {timestamp(request.createdAt)}{category && ` · ${category}`}</p>
-            <p className={muted}>The provider records the answer and how it was given. Only the service can confirm the outcome.</p>
+            {!branded && <p className={muted}>The provider records the answer and how it was given. Only the service can confirm the outcome.</p>}
           </details>
         </div>
       </div>
@@ -386,7 +402,7 @@ function OwnResolverId() {
     try {
       await navigator.clipboard.writeText(userId)
       setCopied(true)
-      toast('Your Resolver user ID copied.', 'success')
+      toast(branded ? 'Saysoh ID copied.' : 'Your Resolver user ID copied.', 'success')
     } catch {
       toast('Select the ID to copy it manually.', 'error')
     }
@@ -395,11 +411,15 @@ function OwnResolverId() {
   return (
     <div className="my-4" data-testid="ohpp.pending.own-id">
       <button type="button" aria-expanded={open} data-testid="ohpp.pending.own-id.open" className={secondary} onClick={() => setOpen(!open)}>
-        {open ? 'Hide my ID' : 'Share my ID to answer for someone else'}
+        {open ? 'Hide my ID' : branded ? 'Show my Saysoh ID' : 'Share my ID to answer for someone else'}
       </button>
       {open && (
         <div className="mt-3 space-y-2">
-          <p className={muted}>Only share your Resolver user ID with someone you trust on this provider. They can assign you a question. They can’t access your account.</p>
+          <p className={muted}>
+            {branded
+              ? 'Only share your Saysoh ID with someone you trust who also uses Saysoh. They can ask you to answer a question for them. The ID won’t give them access to your account.'
+              : 'Only share your Resolver user ID with someone you trust on this provider. They can assign you a question. They can’t access your account.'}
+          </p>
           {isError ? <ErrorState message="Couldn’t load your ID." onRetry={() => void refetch()} /> : !userId ? <p role="status">Loading ID…</p> : (
             <div className="flex flex-wrap items-center gap-2">
               <span
@@ -414,7 +434,7 @@ function OwnResolverId() {
                 onClick={() => void copy(userId)}
                 className={secondary}
               >
-                {copied ? 'Copied' : 'Copy my Resolver user ID'}
+                {copied ? 'Copied' : branded ? 'Copy my Saysoh ID' : 'Copy my Resolver user ID'}
               </button>
             </div>
           )}
@@ -453,13 +473,15 @@ function DelegateAssignmentForm({
     const candidate = delegateId.trim()
     if (!UUID_PATTERN.test(candidate)) {
       setValidationError(
-        "Enter a valid Resolver user ID (a UUID, e.g. 22222222-2222-2222-2222-222222222222).",
+        branded
+          ? 'Ask them to copy their Saysoh ID from Questions on the web. Paste the whole ID here.'
+          : 'Enter a valid Resolver user ID (a UUID, e.g. 22222222-2222-2222-2222-222222222222).',
       )
       setStage('idle')
       return
     }
     if (myUserId && candidate.toLowerCase() === myUserId.toLowerCase()) {
-      setValidationError('You cannot assign this request to yourself. Enter another Resolver user ID.')
+      setValidationError(branded ? 'That’s your own ID. Enter the other person’s Saysoh ID.' : 'You cannot assign this request to yourself. Enter another Resolver user ID.')
       setStage('idle')
       return
     }
@@ -491,16 +513,17 @@ function DelegateAssignmentForm({
   return (
     <div className="pt-3 mt-3 border-t border-gray-100 dark:border-slate-700">
       <p className="text-sm font-medium text-gray-800 dark:text-slate-100 mb-1">
-        Assign this request to a delegate
+        {branded ? 'Who should answer?' : 'Assign this request to a delegate'}
       </p>
       <p className="text-sm text-gray-600 dark:text-slate-400 mb-3">
-        They’ll see the question, details, reasons, deadline and choices. Use an ID from this provider.
-        We can’t verify who owns the ID. Check it directly with the person before sharing.
+        {branded
+          ? 'They’ll see the question, details, reasons, deadline and choices. Check their Saysoh ID with them directly. We can’t verify who owns it.'
+          : 'They’ll see the question, details, reasons, deadline and choices. Use an ID from this provider. We can’t verify who owns the ID. Check it directly with the person before sharing.'}
       </p>
       {isError && <ErrorState message="Couldn’t check your ID." onRetry={() => void refetch()} />}
 
       <label htmlFor={inputId} className="block text-sm text-gray-700 dark:text-slate-300 mb-1">
-        Delegate's Resolver user ID
+        {branded ? 'Their Saysoh ID' : "Delegate's Resolver user ID"}
       </label>
       <div className="flex flex-wrap gap-2">
         <input
@@ -515,7 +538,7 @@ function DelegateAssignmentForm({
             setDelegateId(e.target.value)
             setValidationError(null)
           }}
-          placeholder="22222222-2222-2222-2222-222222222222"
+          placeholder={branded ? 'Paste their Saysoh ID' : '22222222-2222-2222-2222-222222222222'}
           aria-invalid={validationError ? true : undefined}
           aria-describedby={validationError ? `${inputId}-error` : undefined}
           className="flex-1 w-full min-w-0 basis-56 border border-gray-300 dark:border-slate-600 rounded-md px-3 py-2 text-base font-mono focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-slate-800 dark:text-slate-100"
@@ -562,8 +585,8 @@ function DelegateAssignmentForm({
           data-testid={`ohpp.pending.delegate.confirm-panel.${request.id}`}
         >
           <p className="text-sm text-blue-900 dark:text-blue-100">
-            Assign this request to Resolver user{' '}
-            <span className="font-mono break-all">{delegateId.trim()}</span>?
+            {branded ? 'Let the person with Saysoh ID' : 'Assign this request to Resolver user'}{' '}
+            <span className="font-mono break-all">{delegateId.trim()}</span>{branded ? ' answer?' : '?'}
           </p>
           <p className="text-sm text-blue-800 dark:text-blue-200 mt-2">
             They can submit one answer to <bdi>{request.appId}</bdi> and can’t pass this on.

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ohpp_client/core/theme/app_theme.dart';
+import 'package:ohpp_client/core/theme/brand.dart';
 import 'package:ohpp_client/features/pending/pending_screen.dart';
 import 'package:ohpp_client/shared/models/attestation.dart';
 import 'package:ohpp_client/shared/models/participation_request.dart';
@@ -79,7 +80,16 @@ void main() {
         sender.result.complete(const SubmitResult(success: true));
         await tester.pumpAndSettle();
         sender.result = Completer<SubmitResult>();
-        expect(find.text('Response submitted'), findsOneWidget);
+        expect(
+          find.text(hosted ? 'Answer sent to Saysoh' : 'Response submitted'),
+          findsOneWidget,
+        );
+        if (hosted) {
+          expect(
+            find.text('Check with the service to see what happens next.'),
+            findsOneWidget,
+          );
+        }
         expect(find.text('View record'), findsOneWidget);
       }
       expect(find.text('No questions waiting'), findsOneWidget);
@@ -167,7 +177,10 @@ void main() {
         sender.result.complete(const SubmitResult(success: true));
         await tester.pumpAndSettle();
         expect(sender.answers, ['fri']);
-        expect(find.textContaining('History'), findsWidgets);
+        expect(
+          find.textContaining(hosted ? 'View record' : 'History'),
+          findsWidgets,
+        );
       },
     );
 

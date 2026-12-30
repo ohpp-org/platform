@@ -1,3 +1,4 @@
+import { branded } from '../provider'
 import { useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, type DeviceInfo } from '../api/client'
@@ -40,7 +41,7 @@ export function Devices() {
 
   return (
     <div className="reading">
-      <p className="eyebrow">Where you answer</p>
+      {!branded && <p className="eyebrow">Where you answer</p>}
       <h1 className="page-title" data-testid="ohpp.devices.heading">Devices</h1>
       <section className="panel space-y-3">
         <h2 className="text-xl font-semibold">{keys.length ? 'Answer on your enrolled device' : 'Answer eligible questions here'}</h2>
@@ -48,15 +49,31 @@ export function Devices() {
           <p className="notice">You can manage this account here. While a device key is active, you can’t answer or assign questions in any browser.</p>
         ) : (
           <>
-            <p>You don’t need to register a browser. Questions that require an enrolled device still need one.</p>
-            <p className="notice">Before adding a phone, finish any browser replies. Once the app adds a device key, you can’t answer or assign questions in any browser on this account.</p>
+            <p>
+              {branded
+                ? 'You can answer here without registering this browser unless the question requires a registered device.'
+                : 'You don’t need to register a browser. Questions that require an enrolled device still need one.'}
+            </p>
+            <p className="notice">
+              {branded
+                ? 'Finish your web replies first. Once you add a device key, you can’t answer or assign questions in any browser on this account while the key is active.'
+                : 'Before adding a phone, finish any browser replies. Once the app adds a device key, you can’t answer or assign questions in any browser on this account.'}
+            </p>
           </>
         )}
-        <p className="muted text-sm">To add a phone, sign in to a compatible app with this provider and finish device setup. Check for a registered key here. Signing out on the phone leaves its key active.</p>
+        <p className="muted text-sm">
+          {branded
+            ? 'Sign in to Saysoh on your phone and finish setup. Look for “Key registered” here. Signing out on the phone leaves its key active.'
+            : 'To add a phone, sign in to a compatible app with this provider and finish device setup. Check for a registered key here. Signing out on the phone leaves its key active.'}
+        </p>
       </section>
       {register.isSuccess && <p role="status" className="notice" data-testid="ohpp.devices.registered-toast">Browser record added. Your answering permissions haven’t changed.</p>}
       {revoke.isSuccess && <p role="status" className="notice">Device revoked. Check the remaining devices below.</p>}
-      {(register.isError || revoke.isError) && <p role="alert" className="problem">We couldn’t confirm the change. Refresh this page to check your devices before trying again.</p>}
+      {(register.isError || revoke.isError) && <p role="alert" className="problem">
+        {branded
+          ? 'We couldn’t confirm the change. Reopen Devices and check the list before trying again.'
+          : 'We couldn’t confirm the change. Refresh this page to check your devices before trying again.'}
+      </p>}
       <h2 className="text-xl font-semibold">Active devices</h2>
       {!devices.length && (
         <div className="panel space-y-3">
@@ -90,7 +107,11 @@ export function Devices() {
       ))}
       <section className="space-y-2">
         <h2 className="text-lg font-semibold">Lost your phone?</h2>
-        <p className="muted">Revoke the lost device and contact your provider about other active sessions. Set up a replacement in the app. Ask the service for a fresh question if the original needs the lost device.</p>
+        <p className="muted">
+          {branded
+            ? 'Revoke the lost phone. This won’t end other sign-ins. Set up your new phone in the app. If a question needs the lost phone, ask the service for a new one.'
+            : 'Revoke the lost device and contact your provider about other active sessions. Set up a replacement in the app. Ask the service for a fresh question if the original needs the lost device.'}
+        </p>
       </section>
       <ConfirmDialog open={!!target} onOpenChange={open => { if (!open) setTarget(null) }}
         title={target?.deviceType === 'browser' ? 'Revoke browser record?' : `Revoke ${target?.name}?`}

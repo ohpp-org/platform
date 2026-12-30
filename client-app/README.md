@@ -14,7 +14,7 @@ flutter run --dart-define=RESOLVER_URL=https://provider.example \
 
 The default edition is **Participation**, the configurable reference client. `RESOLVER_URL` sets its initial provider. A saved choice survives app updates.
 
-**Saysoh** connects only to the Saysoh backend. Supply its exact HTTPS origin, including any port, as `RESOLVER_URL` at build time. Changing it requires a new build. Leave `PROVIDER_NAME` unset or use `Saysoh`. The sign-in page and **Open web app** use this same origin. Invitations can link unrelated services without changing the provider.
+**Saysoh** connects only to the Saysoh backend. Supply its exact HTTPS origin, including any port, as `RESOLVER_URL` at build time. Changing it requires a new build. Leave `PROVIDER_NAME` unset or use `Saysoh`. Check the address in **About Saysoh**. **Open Saysoh on the web** uses that same origin. Invitations can link unrelated services without changing the provider.
 
 For Saysoh, add `--dart-define=APP_BRAND=saysoh`. Android reads the flag for its launcher too. On iOS also set the Xcode configuration file for the native name, permission prompts and app icon.
 
